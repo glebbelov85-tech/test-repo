@@ -1,0 +1,40 @@
+# Сборка Android-приложения «Лес» (игра из android/app/src/main/assets/www в WebView).
+# Результат: неподписанные APK и AAB для RuStore и отладочный APK для проверки на телефоне.
+name: Android app (Лес)
+
+on:
+  push:
+    branches: [rustore-les]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - name: Build
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease bundleRelease assembleDebug
+      - name: Collect
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir out
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/les-unsigned.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab out/les-unsigned.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/les-debug.apk
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: les-android
+          path: out/
