@@ -4,7 +4,7 @@ plugins {
 
 // Версия приложения. При каждой новой загрузке в RuStore versionCode нужно увеличивать на 1.
 def appVersionCode = (project.findProperty('appVersionCode') ?: '1') as int
-def appVersionName = (project.findProperty('appVersionName') ?: '5.2.2') as String
+def appVersionName = (project.findProperty('appVersionName') ?: '5.3') as String
 
 android {
     namespace 'ru.naumov.domikzaiki'
