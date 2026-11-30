@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Версия приложения. При каждой новой загрузке в RuStore versionCode нужно увеличивать на 1.
+def appVersionCode = (project.findProperty('appVersionCode') ?: '1') as int
+def appVersionName = (project.findProperty('appVersionName') ?: '0.3') as String
+
+android {
+    namespace 'com.naumovgleb.nochnayasmena'
+    compileSdk 36
+
+    defaultConfig {
+        // ВНИМАНИЕ: после первой загрузки в магазин applicationId менять нельзя.
+        applicationId 'com.naumovgleb.nochnayasmena'
+        minSdk 24
+        targetSdk 36
+        versionCode appVersionCode
+        versionName appVersionName
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // сама игра лежит в app/src/main/assets/www (копия папки игры smena)
+    androidResources {
+        noCompress += ['js', 'html', 'woff2', 'png']
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
