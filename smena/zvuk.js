@@ -274,6 +274,8 @@ const ZV = (() => {
   function setVolume(v) { vol = v; if (ok()) master.gain.value = v; }
   function hush(on) { if (ok()) { music.gain.setTargetAtTime(on ? 0 : 0.9, now(), 0.2); cue.gain.setTargetAtTime(on ? 0 : 1, now(), 0.2); } }
 
-  return { init, ok, fan, buzz, step, steps, chain, creak, stilt, needles, knock, paper, thump, glass, vent, snip,
+  function sleep(on) { if (ac) { try { on ? ac.suspend() : ac.resume(); } catch (e) {} } }
+
+  return { sleep, init, ok, fan, buzz, step, steps, chain, creak, stilt, needles, knock, paper, thump, glass, vent, snip,
     whoosh, juggle, dust, door, click, deny, camOpen, camSwitch, powerDown, chime, scream, lullaby, violin, mask, setVolume, hush };
 })();

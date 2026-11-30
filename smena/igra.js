@@ -1,7 +1,7 @@
 // «Ночная смена» — логика: ночь до 6 утра, энергия, двери, свет, камеры и повадки десяти аниматроников.
 'use strict';
 (() => {
-  const VERSION = '0.2';
+  const VERSION = '0.3';
   const $ = (id) => document.getElementById(id);
   const R = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -733,7 +733,8 @@
   let touchMode = false, paused = false, drag = null;
   addEventListener('keydown', (e) => {
     keys[e.key] = true;
-    if (!G || G.state !== 'play') return;
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'з') { if (window.smenaBack()) return; }
+    if (!G || G.state !== 'play' || userPause) return;
     const k = e.key.toLowerCase();
     const map = { q: 'doorL', 'й': 'doorL', e: 'doorR', 'у': 'doorR', a: 'lightL', 'ф': 'lightL', d: 'lightR', 'в': 'lightR', w: 'lightW', 'ц': 'lightW', s: 'vent', 'ы': 'vent' };
     if (map[k] && !e.repeat) act(map[k]);
@@ -774,10 +775,36 @@
     const hits = ray.intersectObjects(M.buttons);
     if (hits.length && hits[0].distance < 4.5) act(hits[0].object.userData.action);
   }
-  document.addEventListener('visibilitychange', () => { paused = document.hidden; last = performance.now(); });
+  document.addEventListener('visibilitychange', () => {
+    // свернули вкладку или приложение посреди ночи — встаём на паузу, чтобы при возвращении не съели сразу
+    if (document.hidden && G && G.state === 'play') setPause(true);
+    paused = document.hidden || userPause; last = performance.now();
+  });
+  let userPause = false;
+  function setPause(on) {
+    userPause = on; paused = on || document.hidden; last = performance.now();
+    $('pauseS').hidden = !on;
+    if (ZV.sleep) ZV.sleep(on);
+  }
+  $('bResume').onclick = () => setPause(false);
+  $('bPauseMenu').onclick = () => { setPause(false); toMenu(); };
+  // кнопка «Назад» на телефоне (её зовёт Android-приложение): true — обработано, false — можно выходить
+  window.smenaBack = function () {
+    const vis = (id) => !$(id).hidden;
+    if (userPause) { setPause(false); return true; }
+    if (G && G.state === 'play') { if (G.cams) toggleCams(false); else setPause(true); return true; }
+    if (G && G.state === 'scare') return true;
+    if (vis('keys') || vis('guideS') || vis('customS')) { show('menu'); return true; }
+    if (vis('noteS') || vis('overS') || vis('winS')) { toMenu(); return true; }
+    return false;
+  };
+  window.smenaPause = function (on) {
+    if (on) { if (G && G.state === 'play') setPause(true); if (ZV.sleep) ZV.sleep(true); }
+    else if (!userPause && ZV.sleep) ZV.sleep(false);
+  };
 
   // ---------------- экраны ----------------
-  const SCREENS = ['menu', 'keys', 'guideS', 'customS', 'noteS', 'overS', 'winS'];
+  const SCREENS = ['menu', 'keys', 'guideS', 'customS', 'noteS', 'overS', 'winS', 'pauseS'];
   function show(id) { SCREENS.forEach(s => $(s).hidden = s !== id); }
   function hideAll() { SCREENS.forEach(s => $(s).hidden = true); }
   function buildMenu() {
