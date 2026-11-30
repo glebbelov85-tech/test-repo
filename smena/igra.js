@@ -1,7 +1,7 @@
 // «Ночная смена» — логика: ночь до 6 утра, энергия, двери, свет, камеры и повадки десяти аниматроников.
 'use strict';
 (() => {
-  const VERSION = '0.1';
+  const VERSION = '0.2';
   const $ = (id) => document.getElementById(id);
   const R = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -10,21 +10,37 @@
 
   // ---------------- рендер и мир ----------------
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]shot/.test(location.search) });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  renderer.outputEncoding = THREE.sRGBEncoding;
+  let quality = 1;
+  try { const q = localStorage.getItem('smena_q'); if (q !== null) quality = +q; else if (/Android|iPhone|iPad/i.test(navigator.userAgent)) quality = 1; } catch (e) {}
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   $('game').appendChild(renderer.domElement);
+  POST.init(renderer);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x010102);
   scene.fog = new THREE.FogExp2(0x020203, 0.035);
-  const M = MIR.build(scene);
+  const M = MIR.build(scene, renderer);
   const eye = M.eye;
   function resize() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight, pr = Math.min(window.devicePixelRatio || 1, quality ? 1.5 : 1);
+    renderer.setPixelRatio(pr);
     renderer.setSize(w, h);
+    POST.setSize(w * pr, h * pr, quality);
     eye.aspect = w / h; eye.updateProjectionMatrix();
     M.cams.forEach(c => { c.cam.aspect = w / h; c.cam.updateProjectionMatrix(); });
   }
   addEventListener('resize', resize); resize();
+  function setQuality(q) {
+    quality = q; try { localStorage.setItem('smena_q', q); } catch (e) {}
+    renderer.shadowMap.enabled = !!q;
+    scene.traverse(o => { if (o.isMesh && o.material) o.material.needsUpdate = true; });
+    resize();
+  }
+  // свет офиса: k = 1 — обычный, 0 — выключен
+  function officeLight(k) {
+    M.lamp.intensity = 2.8 * k; M.fill.intensity = 0.75 * k; M.mon.intensity = 0.5 * Math.min(1, k);
+    M.bulbM.emissiveIntensity = 4 * k; M.lampCone.visible = false; M.motes.material.opacity = 0.4 * Math.min(1, k);
+  }
+  const shadowOn = (l) => { if (quality) l.shadow.needsUpdate = true; };
 
   // ---------------- аниматроники ----------------
   const DEF = {
@@ -129,10 +145,9 @@
     M.doorL.position.y = M.doorR.position.y = 3.6; M.flap.position.y = 1.35;
     setWires('L', false); setWires('R', false);
     if (ZV.ok()) { ZV.fan(true); ZV.mask(false); ZV.hush(false); }
-    M.lamp.intensity = 0.8; M.bulbM.emissiveIntensity = 1.2; M.screens.forEach(s => s.emissiveIntensity = 0.6);
-    M.amb.intensity = 0.13;
+    officeLight(1); M.screens.forEach(s => s.emissiveIntensity = 1.3);
+    M.amb.intensity = 0.16;
     shRefl.setOpacity(0); C.shadow.m.setOpacity(0);
-    $('red').style.opacity = 0;
   }
 
   // ---------------- интерфейс: кнопки ----------------
@@ -180,7 +195,7 @@
     M.buttons.forEach(b => {
       const a = b.userData.action;
       const on = a === 'doorL' ? G.door.L : a === 'doorR' ? G.door.R : a === 'vent' ? G.door.V : a === 'lightL' ? G.light.L : a === 'lightR' ? G.light.R : G.light.W;
-      b.material.emissiveIntensity = on ? 1.2 : 0.1;
+      b.material.emissiveIntensity = on ? 2.6 : 0.12;
     });
   }
   Object.entries(btn).forEach(([a, el]) => el.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(a); }));
@@ -343,7 +358,7 @@
   }
   function setWires(s, cut) {
     G && (G.wires[s] = cut);
-    M.hallLamps[s].forEach(l => l.emissiveIntensity = cut ? 0 : 0.8);
+    M.hallLamps[s].forEach(l => l.emissiveIntensity = cut ? 0 : 2.2);
     if (!cut) M.fakeShadows[s].forEach(f => f.visible = false);
   }
   function enter(c, why) {
@@ -370,11 +385,11 @@
     if (G.cams) { G.cams = false; $('camUI').hidden = true; }
     stopLullaby(); if (G.violin) { G.violin.stop(); G.violin = null; }
     ZV.hush(true); ZV.scream(); ZV.buzz('l', false); ZV.buzz('r', false); ZV.buzz('w', false);
-    c.m.setGlow(4); c.st = { hang: c.id === 'monkey', snip: true, playing: true, knock: true };
+    c.m.setGlow(2.6); c.st = { hang: c.id === 'monkey', snip: true, playing: true, knock: true, scare: true };
     $('hud').hidden = true;
   }
   function gameOver() {
-    G.state = 'over'; M.camLight.intensity = 0;
+    G.state = 'over'; M.camLight.intensity = 0; if (G.scareBy) G.scareBy.st = {};
     const c = G.scareBy;
     $('overWho').innerHTML = c ? `Тебя поймал <b style="color:${c.d.col}">${c.d.name}</b>` : 'Энергия закончилась…';
     $('overHint').textContent = c ? 'Совет: ' + c.d.hint : '';
@@ -397,7 +412,7 @@
     if (G.cams) { G.cams = false; $('camUI').hidden = true; }
     ['L', 'R', 'V'].forEach(k => { if (G.door[k]) ZV.door(k === 'L' ? -0.8 : k === 'R' ? 0.8 : 0.5, false); G.door[k] = false; });
     G.light.L = G.light.R = G.light.W = false;
-    M.lamp.intensity = 0; M.bulbM.emissiveIntensity = 0; M.screens.forEach(s => s.emissiveIntensity = 0); M.amb.intensity = 0.07;
+    officeLight(0); M.screens.forEach(s => s.emissiveIntensity = 0); M.amb.intensity = 0.05;
     stopLullaby(); if (G.violin) { G.violin.stop(); G.violin = null; }
     refreshButtons();
   }
@@ -419,7 +434,7 @@
       const o = G.out; o.t += dt;
       if (o.phase === 0 && o.t > o.next) {
         o.phase = 1; o.t = 0; o.next = R(8, 16);
-        const b = C.bear; b.node = 'ldoor'; b.st.frozen = true; b.m.setGlow(2.5);
+        const b = C.bear; b.node = 'ldoor'; b.st.frozen = true; b.m.setGlow(7);
         G.lull = ZV.lullaby(-0.9, 1);
       } else if (o.phase === 1 && o.t > o.next) {
         o.phase = 2; o.t = 0; if (G.lull) G.lull.stop(); G.lull = null;
@@ -571,13 +586,6 @@
   // ---------------- кадр ----------------
   const ray = new THREE.Raycaster(), mouse = { x: 0.5, y: 0.5, inside: false };
   let last = performance.now();
-  const noiseC = $('noise'), nctx = noiseC.getContext('2d'), nimg = nctx.createImageData(160, 90);
-  function drawNoise(k) {
-    const d = nimg.data;
-    for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 * k; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-    nctx.putImageData(nimg, 0, 0);
-  }
-
   function frame(now) {
     requestAnimationFrame(frame);
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -592,6 +600,7 @@
     M.doorR.position.y += ((G.door.R ? 1.2 : 3.6) - M.doorR.position.y) * Math.min(1, dt * 12);
     M.flap.position.y += ((G.door.V ? 0.52 : 1.35) - M.flap.position.y) * Math.min(1, dt * 12);
     if (!G.out) M.fanBlades.rotation.z += dt * 18;
+    M.motes.rotation.y = time * 0.04; M.motes.position.y = 0.05 + Math.sin(time * 0.23) * 0.06;
 
     // часы и энергия
     const hr = Math.floor(G.t / 60);
@@ -604,9 +613,10 @@
     // свет у дверей
     const flick = G.music ? (Math.sin(time * Math.PI * 4) > 0 ? 1 : 0.05) : 1;
     const lamp = (s) => G.light[s] && !G.cams && G.state === 'play' ? flick : 0;
-    M.lightL.intensity = lamp('L') * (G.wires.L ? 0.9 : 3.2);
-    M.lightR.intensity = lamp('R') * (G.wires.R ? 0.9 : 3.2);
-    M.lightW.intensity = lamp('W') * 1.6;
+    M.lightL.intensity = lamp('L') * (G.wires.L ? 0.9 : 3.4);
+    M.lightR.intensity = lamp('R') * (G.wires.R ? 0.9 : 3.4);
+    M.lightW.intensity = lamp('W') * 2.4;
+    if (M.lightL.intensity > 0) shadowOn(M.lightL); if (M.lightR.intensity > 0) shadowOn(M.lightR); if (M.lightW.intensity > 0) shadowOn(M.lightW);
     ZV.buzz('l', lamp('L') > 0); ZV.buzz('r', lamp('R') > 0); ZV.buzz('w', lamp('W') > 0);
     // ложные тени у двери, когда провода перекушены
     ['L', 'R'].forEach(s => {
@@ -618,8 +628,8 @@
       }
     });
     // лампа в офисе чуть мерцает
-    if (!G.out) { M.lamp.intensity = 0.8 * (Math.random() < 0.015 ? 0.4 : 1); }
-    else if (G.out.phase === 2) { M.lamp.intensity = Math.random() < 0.3 ? 0.8 : 0; }
+    if (!G.out) officeLight(Math.random() < 0.015 ? 0.35 : 1);
+    else officeLight(G.out.phase === 2 && Math.random() < 0.3 ? 0.7 : 0);
 
     if (G.state === 'scare' && scareModel) {
       renderScare(time);
@@ -634,27 +644,26 @@
     CH.forEach(c => { if (c.id === 'shadow') return; if (threatSide(c) || c.node === 'window') c.m.g.visible = !on; });
     C.shadow.m.g.visible = !on && C.shadow.m.g.visible; shRefl.g.visible = !on && shRefl.g.visible;
   }
+  const tmpL = new THREE.Vector3();
+  function aimCamLight(pos, look, dist, k) {
+    M.camLight.position.copy(pos); M.camLight.target.position.copy(look); M.camLight.target.updateMatrixWorld();
+    M.camLight.distance = dist; M.camLight.intensity = k; shadowOn(M.camLight);
+  }
   function renderCam(time, dt) {
     const cam = M.cams[G.cam - 1];
     const dark = cam.side && G.wires[cam.side];
-    M.camLight.position.copy(cam.pos).add(new THREE.Vector3(0, -0.3, 0));
-    M.camLight.distance = cam.dist;
-    M.camLight.intensity = (dark ? 0.1 : 1.15) * (Math.random() < 0.02 ? 0.5 : 1);
-    M.lamp.intensity = 0;
+    tmpL.copy(cam.pos); tmpL.x += cam.lo[0]; tmpL.y += cam.lo[1]; tmpL.z += cam.lo[2];
+    aimCamLight(tmpL, cam.look, cam.dist * 1.6, (dark ? 0.12 : 1.9) * (Math.random() < 0.02 ? 0.5 : 1));
+    officeLight(0);
     hideForCams(true);
-    const rm = C.raccoon.m, rw = C.raccoon.st.wave > 0; rm.upper.forEach(o => o.visible = rw); rm.armR.visible = rw;
-    const glow = 0.5;
-    CH.forEach(c => { if (c.id !== 'shadow') c.m.setGlow(c.id === 'raccoon' ? 0.2 : glow); });
+    const rm = C.raccoon.m, rw = C.raccoon.st.wave > 0; rm.upper.forEach(o => o.visible = rw);
+    CH.forEach(c => { if (c.id !== 'shadow') c.m.setGlow(c.id === 'raccoon' && !rw ? 0.2 : 1.5); });
     C.shadow.m.setOpacity(0); shRefl.setOpacity(0);
-    scene.fog.density = 0.02;
-    renderer.render(scene, cam.cam);
+    scene.fog.density = 0.022;
+    POST.render(scene, cam.cam, { mode: 1, time, grain: 0.08, glitch: G.glitch > 0 ? 1 : 0.025, dust: G.dust > 0 ? Math.min(1, G.dust * 4) * 0.97 : 0, dark: dark ? 1 : 0, exposure: 0.95, roll: G.glitch > 0 ? time * 3 : 0 });
     hideForCams(false);
-    rm.upper.forEach(o => o.visible = true); rm.armR.visible = true;
+    rm.upper.forEach(o => o.visible = true);
     M.camLight.intensity = 0;
-    drawNoise(dark ? 0.9 : 0.5);
-    $('noise').style.opacity = dark ? 0.45 : (G.glitch > 0 ? 0.8 : 0.11);
-    $('static').style.opacity = G.glitch > 0 ? 0.55 : 0;
-    $('white').style.opacity = G.dust > 0 ? 0.97 : 0;
     const ns = $('nosig');
     if (dark) { ns.hidden = false; ns.textContent = 'Свет в коридоре отключён'; }
     else ns.hidden = true;
@@ -670,8 +679,8 @@
     if (keys.ArrowLeft) v = -1; if (keys.ArrowRight) v = 1;
     G.yaw = clamp(G.yaw + v * 1.9 * dt + G.yawV, -1.0, 1.0); G.yawV = 0;
     eye.rotation.set(-0.06, -G.yaw, 0, 'YXZ');
-    scene.fog.density = 0.05;
-    CH.forEach(c => { if (c.id !== 'shadow' && !(G.out && c.id === 'bear')) c.m.setGlow(c.node === 'vent' ? 1.6 : 0.12); });
+    scene.fog.density = 0.045;
+    CH.forEach(c => { if (c.id !== 'shadow' && !(G.out && c.id === 'bear')) c.m.setGlow(c.node === 'vent' ? 3 : 0.9); });
     // Жонглёр: виден только краем глаза
     const sc = C.shadow;
     if (G.shadow.on) {
@@ -684,7 +693,8 @@
       sc.m.setOpacity(0.6 * k);
       shRefl.setOpacity(0.42);
     } else { sc.m.setOpacity(0); shRefl.setOpacity(0); }
-    renderer.render(scene, eye);
+    shadowOn(M.lamp);
+    POST.render(scene, eye, { mode: 0, time, grain: 0.055, exposure: 1 });
   }
 
   function renderScare(time) {
@@ -699,23 +709,23 @@
     if (c.id === 'shadow') c.m.setOpacity(0.9);
     c.m.g.visible = true;
     c.m.anim(time * 3, c.st);
-    M.lamp.intensity = Math.random() < 0.5 ? 2.2 : 0.3;
-    M.camLight.position.copy(eye.position).addScaledVector(fwd, 0.25); M.camLight.position.y += 0.4;
-    M.camLight.distance = 4; M.camLight.intensity = Math.random() < 0.6 ? 2.6 : 0.6;
-    $('red').style.opacity = 0.35 + Math.random() * 0.3;
+    officeLight(Math.random() < 0.5 ? 1.3 : 0.15);
+    tmpL.copy(eye.position).addScaledVector(fwd, -0.1); tmpL.y -= 0.75;
+    aimCamLight(tmpL, tmpV.copy(p).setY(eye.position.y + (c.id === 'monkey' ? 0.3 : 0)), 5, Math.random() < 0.65 ? 2.2 : 0.5);   // свет снизу — самый жуткий
+    shadowOn(M.lamp);
     eye.rotation.set(-0.06 + R(-0.03, 0.03), -G.yaw + R(-0.03, 0.03), R(-0.04, 0.04), 'YXZ');
-    renderer.render(scene, eye);
+    POST.render(scene, eye, { mode: 0, time, grain: 0.12, red: 0.25 + Math.random() * 0.3, exposure: 1.1 });
   }
 
   // меню: камера медленно плывёт по сцене
   function menuView(time) {
-    const cam = M.cams[0];
-    M.camLight.position.set(0, 3.4, -25); M.camLight.distance = 18; M.camLight.intensity = 1.1 + Math.sin(time * 9) * (Math.random() < 0.05 ? 0.6 : 0);
+    officeLight(0);
+    aimCamLight(tmpL.set(2.8, 3.7, -24.5), tmpV.set(0, 1.6, -32.5), 22, 2.2 * (Math.random() < 0.03 ? 0.4 : 1));
     eye.position.set(Math.sin(time * 0.15) * 1.2, 2.4, -24.5);
     eye.rotation.set(-0.08, Math.sin(time * 0.1) * 0.12, 0, 'YXZ');
-    CH.forEach(c => c.m.setGlow(0.6 + Math.sin(time * 2) * 0.3));
+    CH.forEach(c => c.m.setGlow(1.6 + Math.sin(time * 2) * 0.6));
     scene.fog.density = 0.03;
-    renderer.render(scene, eye);
+    POST.render(scene, eye, { mode: 0, time, grain: 0.07, exposure: 1 });
   }
 
   // ---------------- ввод ----------------
@@ -804,7 +814,7 @@
   function toMenu() {
     if (G) { stopLullaby(); if (G.violin) G.violin.stop(); }
     G = null; scareModel = null;
-    $('hud').hidden = true; $('camUI').hidden = true; $('red').style.opacity = 0;
+    $('hud').hidden = true; $('camUI').hidden = true;
     CH.forEach(c => { c.node = c.d.start; c.st = {}; });
     C.shadow.m.setOpacity(0); shRefl.setOpacity(0);
     if (ZV.ok()) { ZV.hush(false); ZV.buzz('l', false); ZV.buzz('r', false); ZV.buzz('w', false); }
@@ -832,6 +842,9 @@
       s.appendChild(r);
     });
   }
+  const qb = $('bQual'); const qText = () => qb.textContent = 'Графика: ' + (quality ? 'красивая' : 'быстрая');
+  qb.onclick = () => { setQuality(quality ? 0 : 1); qText(); }; qText();
+  if (!quality) setQuality(0);
   $('vol').oninput = (e) => { $('volv').textContent = e.target.value; ZV.setVolume(e.target.value / 100); };
   buildMenu();
   requestAnimationFrame(frame);

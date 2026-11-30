@@ -93,13 +93,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </head>
 <body>
 <div id="game"></div>
-<div id="vign"></div>
 
 <div id="camUI" hidden>
-  <canvas id="noise" width="160" height="90"></canvas>
-  <div id="scan"></div>
-  <div id="static"></div>
-  <div id="white"></div>
   <div id="camName"></div>
   <div id="nosig" hidden></div>
   <div id="repair"></div>
@@ -125,7 +120,6 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <div id="camBar">▲ КАМЕРЫ ▲ <span class="note" style="margin-left:10px;font-family:var(--mono)">пробел</span></div>
 </div>
 
-<div id="red"></div>
 <div id="black"></div>
 
 <!-- главное меню -->
@@ -139,6 +133,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <button class="dark" id="bCustom">Своя ночь</button>
       <button class="dark" id="bGuide">Кто есть кто</button>
       <button class="dark" id="bKeys">Управление</button>
+      <button class="dark" id="bQual">Графика</button>
     </div>
     <div class="row"><span>Громкость</span><input type="range" id="vol" min="0" max="100" value="80"><span id="volv">80</span></div>
     <p class="note">Лучше играть в наушниках: шаги, цепь и скрипка слышны слева или справа. Лёгкая игра — для компьютера и телефона.</p>
@@ -209,8 +204,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </div>
 
 <script src="three.min.js"></script>
-<script src="zvuk.js?v=1"></script>
-<script src="modeli.js?v=1"></script>
-<script src="mir.js?v=1"></script>
-<script src="igra.js?v=1"></script>
+<script src="zvuk.js?v=2"></script>
+<script src="post.js?v=2"></script>
+<script src="modeli.js?v=2"></script>
+<script src="mir.js?v=2"></script>
+<script src="igra.js?v=2"></script>
 </body></html>
