@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#050506">
+<link rel="stylesheet" href="fonts.css">
+<title>Ночная смена — кафе «Карусель»</title>
+<style>
+:root{--bg:#050506;--fg:#ecebe6;--muted:#9a978e;--acc:#e8b51c;--red:#d52a2a;--line:#2a2a2e;--panel:rgba(10,10,12,.82);
+  --display:"Russo One","Arial Black",Impact,sans-serif;--body:"Rubik","Segoe UI",Arial,sans-serif;--mono:"PT Mono",ui-monospace,Consolas,monospace;color-scheme:dark}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--body);-webkit-user-select:none;user-select:none;touch-action:none}
+#game{position:fixed;inset:0}
+#game canvas{display:block;width:100%;height:100%}
+#vign{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.75) 100%);z-index:2}
+/* экраны меню */
+.screen{position:fixed;inset:0;z-index:40;display:flex;overflow:auto;touch-action:pan-y;background:radial-gradient(ellipse at 50% 30%,rgba(40,10,12,.55),rgba(3,3,4,.96) 70%);
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.card{margin:auto;max-width:820px;width:100%;display:grid;gap:16px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(46px,9vw,92px);line-height:.92;margin:0;letter-spacing:.02em;text-shadow:0 0 24px rgba(213,42,42,.35)}
+h1 small{display:block;font-size:.22em;letter-spacing:.3em;color:var(--acc);margin-top:12px}
+h2{font-family:var(--display);font-weight:400;margin:0;font-size:28px}
+p{margin:0;line-height:1.55;color:#d3d0c6;max-width:66ch}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button{font-family:var(--display);font-size:17px;letter-spacing:.04em;color:#111;background:var(--acc);border:0;border-radius:8px;padding:12px 20px;cursor:pointer;box-shadow:0 3px 0 #7a5a0a;touch-action:manipulation}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #7a5a0a}
+button.dark{background:#1b1b1f;color:var(--fg);box-shadow:none;border:2px solid var(--line)}
+button:disabled{opacity:.35;cursor:not-allowed}
+.nights{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.nights button{padding:16px 10px}
+.nights button small{display:block;font-family:var(--body);font-size:12px;letter-spacing:0;margin-top:4px;opacity:.75}
+.note{font-size:13px;color:var(--muted)}
+.ver{justify-self:start;font-family:var(--mono);font-size:12px;color:#111;background:var(--acc);border-radius:4px;padding:2px 8px}
+.paper{background:#e9e2cf;color:#26221a;border-radius:4px;padding:22px 26px;font-family:var(--mono);font-size:15px;line-height:1.6;box-shadow:0 10px 40px rgba(0,0,0,.6);transform:rotate(-.6deg);white-space:pre-line}
+.paper b{color:#8a1d22}
+.guide{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.guide div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;line-height:1.45;color:#d3d0c6}
+.guide b{display:block;font-family:var(--display);font-weight:400;font-size:16px;margin-bottom:4px}
+.row{display:grid;grid-template-columns:minmax(150px,210px) 1fr 34px;gap:10px;align-items:center;font-size:14px}
+.row span:last-child{font-family:var(--mono);text-align:right}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 18px;font-size:14px;color:#cfccc2;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.keys b{font-family:var(--mono);color:var(--fg);background:#1b1b1f;border:1px solid var(--line);border-radius:4px;padding:0 6px;margin-right:6px;font-weight:400}
+/* HUD */
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+#clock{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));text-align:right;font-family:var(--display);font-size:clamp(26px,4vw,42px);text-shadow:0 2px 6px #000}
+#clock small{display:block;font-family:var(--body);font-size:14px;color:var(--muted)}
+#power{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));font-size:15px;text-shadow:0 1px 3px #000}
+#power b{font-family:var(--display);font-weight:400;font-size:22px}
+#usage{display:flex;gap:3px;margin-top:5px}
+#usage i{width:12px;height:18px;border-radius:2px;background:#2a2a2e}
+#usage i.on{background:#35d05a}#usage i.on.w{background:#e8b51c}#usage i.on.d{background:#d52a2a}
+#toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-family:var(--display);font-size:clamp(16px,2.4vw,22px);color:#fff;background:rgba(120,10,14,.75);border-radius:8px;padding:8px 16px;opacity:0;transition:opacity .4s;text-align:center;max-width:80vw}
+#toast.on{opacity:1}
+.side{position:absolute;top:50%;transform:translateY(-50%);display:grid;gap:12px;pointer-events:auto}
+#sideL{left:max(10px,env(safe-area-inset-left))}#sideR{right:max(10px,env(safe-area-inset-right))}
+#mid{position:absolute;left:50%;transform:translateX(-50%);bottom:max(70px,calc(env(safe-area-inset-bottom) + 60px));display:flex;gap:12px;pointer-events:auto}
+.cb{width:86px;min-height:62px;padding:8px 6px;font-size:13px;line-height:1.15;background:rgba(25,25,28,.82);color:var(--fg);border:2px solid #3a3a40;box-shadow:none;border-radius:10px;position:relative}
+.cb small{display:block;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+.cb.on{background:#7a1418;border-color:#ff4a4a}
+.cb.lt.on{background:#e8e2c8;color:#111;border-color:#fff}
+.cb.lt.on small{color:#333}
+.cb.stolen{opacity:.5;border-style:dashed}
+.cb.stolen::after{content:'УКРАДЕНО';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-14deg);font-size:12px;color:#ff5a5a;background:#000;padding:2px 5px;border-radius:3px}
+#camBar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(560px,60vw);height:44px;pointer-events:auto;
+  border:2px solid #4a4a50;border-radius:10px;background:rgba(20,20,24,.7);font-family:var(--display);display:flex;align-items:center;justify-content:center;font-size:16px;color:#ddd;cursor:pointer;letter-spacing:.1em}
+#camBar.stolen{color:#ff5a5a;border-style:dashed}
+/* камеры */
+#camUI{position:fixed;inset:0;z-index:8;pointer-events:none}
+#noise{position:absolute;inset:0;width:100%;height:100%;opacity:.22;image-rendering:pixelated;mix-blend-mode:screen}
+#scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 2px,rgba(0,0,0,0) 2px 4px)}
+#white{position:absolute;inset:0;background:#e8e4da;opacity:0;transition:opacity .25s}
+#static{position:absolute;inset:0;background:#777;opacity:0}
+#camName{position:absolute;left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));font-family:var(--mono);font-size:clamp(15px,2vw,20px);text-shadow:0 0 4px #000}
+#camName .rec{color:#ff3b3b}
+#nosig{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-family:var(--display);font-size:clamp(22px,4vw,40px);color:#ddd;text-shadow:0 0 8px #000;text-align:center}
+#map{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(64px,calc(env(safe-area-inset-bottom) + 58px));width:min(340px,44vw,calc((100vh - 150px) / 1.08));aspect-ratio:1/1.08;pointer-events:auto;
+  background:rgba(10,14,12,.72);border:2px solid #5a6a5e;border-radius:6px}
+#map .rm{position:absolute;border:2px solid #6f8a76;background:rgba(80,110,90,.12)}
+#map button{position:absolute;transform:translate(-50%,-50%);font-family:var(--mono);font-size:11px;padding:3px 5px;border-radius:4px;background:#2c3a30;color:#dfe;box-shadow:none;border:1px solid #8fa}
+#map button.on{background:#d8e85a;color:#111}
+#map button.dark{border-color:#555;color:#888}
+#map .you{position:absolute;font-family:var(--mono);font-size:10px;color:#fff;transform:translate(-50%,-50%);background:#a31d22;padding:1px 4px;border-radius:3px}
+#repair{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(64px,calc(env(safe-area-inset-bottom) + 58px));display:grid;gap:8px;pointer-events:auto}
+#repair button{font-size:13px;padding:8px 12px}
+/* скример и итоги */
+#red{position:fixed;inset:0;z-index:20;background:#a00;mix-blend-mode:multiply;opacity:0;pointer-events:none}
+#black{position:fixed;inset:0;z-index:35;background:#000;opacity:0;pointer-events:none;transition:opacity .6s}
+#bigclock{font-family:var(--display);font-size:clamp(80px,18vw,180px);text-align:center;letter-spacing:.05em}
+.center{text-align:center;justify-items:center}
+@media (max-width:640px){.cb{width:70px;min-height:54px;font-size:11px}}
+@media (max-height:500px){.cb{width:66px;min-height:46px;font-size:12px;padding:5px}.side{gap:8px}#mid{bottom:58px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="vign"></div>
+
+<div id="camUI" hidden>
+  <canvas id="noise" width="160" height="90"></canvas>
+  <div id="scan"></div>
+  <div id="static"></div>
+  <div id="white"></div>
+  <div id="camName"></div>
+  <div id="nosig" hidden></div>
+  <div id="repair"></div>
+  <div id="map"></div>
+</div>
+
+<div id="hud" hidden>
+  <div id="clock">00:00<small>Ночь 1</small></div>
+  <div id="power">Энергия: <b id="pw">100%</b><div id="usage"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div id="toast"></div>
+  <div class="side" id="sideL">
+    <button class="cb" id="bDoorL">Дверь<small>Q</small></button>
+    <button class="cb lt" id="bLightL">Свет<small>A</small></button>
+  </div>
+  <div class="side" id="sideR">
+    <button class="cb" id="bDoorR">Дверь<small>E</small></button>
+    <button class="cb lt" id="bLightR">Свет<small>D</small></button>
+  </div>
+  <div id="mid">
+    <button class="cb lt" id="bLightW">Окно<small>W</small></button>
+    <button class="cb" id="bVent">Заслонка<small>S</small></button>
+  </div>
+  <div id="camBar">▲ КАМЕРЫ ▲ <span class="note" style="margin-left:10px;font-family:var(--mono)">пробел</span></div>
+</div>
+
+<div id="red"></div>
+<div id="black"></div>
+
+<!-- главное меню -->
+<div class="screen" id="menu">
+  <div class="card">
+    <span class="ver" id="ver"></span>
+    <h1>Ночная смена<small>ДЕТСКОЕ КАФЕ «КАРУСЕЛЬ»</small></h1>
+    <p>Тебя взяли ночным сторожем. С полуночи до шести утра сидишь в офисе, смотришь камеры и держишь двери. Десять аниматроников кафе ночью гуляют сами по себе — и у каждого свои повадки. Электричества на ночь мало: двери, свет и камеры его едят.</p>
+    <div class="nights" id="nights"></div>
+    <div class="btns">
+      <button class="dark" id="bCustom">Своя ночь</button>
+      <button class="dark" id="bGuide">Кто есть кто</button>
+      <button class="dark" id="bKeys">Управление</button>
+    </div>
+    <div class="row"><span>Громкость</span><input type="range" id="vol" min="0" max="100" value="80"><span id="volv">80</span></div>
+    <p class="note">Лучше играть в наушниках: шаги, цепь и скрипка слышны слева или справа. Лёгкая игра — для компьютера и телефона.</p>
+  </div>
+</div>
+
+<div class="screen" id="keys" hidden>
+  <div class="card">
+    <h2>Управление</h2>
+    <div class="keys">
+      <div><b>мышь</b> к краю экрана — повернуться</div>
+      <div><b>← →</b> повернуться</div>
+      <div><b>Q</b> левая дверь</div>
+      <div><b>A</b> свет у левой двери</div>
+      <div><b>E</b> правая дверь</div>
+      <div><b>D</b> свет у правой двери</div>
+      <div><b>W</b> свет в окне</div>
+      <div><b>S</b> заслонка вентиляции</div>
+      <div><b>Пробел</b> камеры</div>
+      <div><b>1…0, -, =</b> камера 1–12</div>
+      <div><b>щелчок</b> по кнопкам в офисе тоже работает</div>
+      <div><b>телефон</b> — веди пальцем, жми кнопки</div>
+    </div>
+    <div class="btns"><button id="bKeysBack">Назад</button></div>
+  </div>
+</div>
+
+<div class="screen" id="guideS" hidden>
+  <div class="card">
+    <h2>Кто есть кто</h2>
+    <div class="guide" id="guideList"></div>
+    <div class="btns"><button id="bGuideBack">Назад</button></div>
+  </div>
+</div>
+
+<div class="screen" id="customS" hidden>
+  <div class="card">
+    <h2>Своя ночь</h2>
+    <p class="note">Уровень от 0 (сидит на месте) до 20 (очень злой).</p>
+    <div id="sliders" style="display:grid;gap:8px"></div>
+    <div class="btns"><button id="bCustomGo">Начать</button><button class="dark" id="bCustomAll">Все по 20</button><button class="dark" id="bCustomBack">Назад</button></div>
+  </div>
+</div>
+
+<div class="screen" id="noteS" hidden>
+  <div class="card">
+    <h2 id="noteTitle">Ночь 1</h2>
+    <div class="paper" id="noteText"></div>
+    <div class="btns"><button id="bStart">Заступить на смену</button><button class="dark" id="bNoteBack">Меню</button></div>
+  </div>
+</div>
+
+<div class="screen" id="overS" hidden>
+  <div class="card center">
+    <h1 style="color:#d52a2a">Смена окончена</h1>
+    <p id="overWho" style="font-size:20px"></p>
+    <p id="overHint" class="note" style="font-size:15px"></p>
+    <div class="btns"><button id="bRetry">Ещё раз</button><button class="dark" id="bOverMenu">Меню</button></div>
+  </div>
+</div>
+
+<div class="screen" id="winS" hidden>
+  <div class="card center">
+    <div id="bigclock">5:59</div>
+    <p id="winText" style="font-size:20px"></p>
+    <div class="btns"><button id="bNext">Следующая ночь</button><button class="dark" id="bWinMenu">Меню</button></div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="zvuk.js?v=1"></script>
+<script src="modeli.js?v=1"></script>
+<script src="mir.js?v=1"></script>
+<script src="igra.js?v=1"></script>
+</body></html>
