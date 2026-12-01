@@ -465,7 +465,7 @@ function mkMyach(hex) {
 function mkVedro2(hex) {
   const g = grp();
   g.add(mesh(new T.CylinderGeometry(0.92, 0.66, 1.3, 28, 1, true), M(hex, 0.4, { side: T.DoubleSide }), 0, 0.65, 0));
-  g.add(cyl(M(hex, 0.4), 0.66, 0.66, 0.08, 0, 0.04, 0, 28));
+  g.add(cyl(M(hex, 0.4), 0.62, 0.62, 0.08, 0, 0.05, 0, 28));
   const rim = mesh(new T.TorusGeometry(0.92, 0.075, 8, 32), M(hex, 0.3), 0, 1.3, 0); rim.rotation.x = Math.PI / 2; g.add(rim);
   g.add(mesh(new T.TorusGeometry(0.95, 0.04, 6, 24, Math.PI), M('#ffffff', 0.5), 0, 1.3, 0));
   g.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
