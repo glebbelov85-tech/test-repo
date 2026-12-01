@@ -1,6 +1,6 @@
 'use strict';
 // «Домик Зайки» 3.0 — 3D развивающая игра для Миры (3 года).
-const VERSION = '5.3';
+const VERSION = '6.0';
 const ROUNDS = 5;
 
 // ---------- сохранение ----------
@@ -491,13 +491,30 @@ const LVL = $('lvl');
 const STAR_P = 'M50 6 L62 37 L95 39 L69 60 L78 93 L50 74 L22 93 L31 60 L5 39 L38 37Z';
 // возраст ребёнка: 0 — 3–4 года, 1 — 4–5 лет, 2 — 5–7 лет. Чтобы малыш не сменил случайно, кнопку нужно подержать.
 const AGES = ['3–4 года', '4–5 лет', '5–7 лет'];
-function updLvl() { [...LVL.querySelectorAll('.age')].forEach((b, i) => b.classList.toggle('sel', S.diff !== undefined && i === lvlOf())); }
+function updLvl() { [...LVL.querySelectorAll('.age:not(.gear)')].forEach((b, i) => b.classList.toggle('sel', S.diff !== undefined && i === lvlOf())); }
 function setAge(i) { S.diff = i; save(); updLvl(); for (let k = 0; k <= i; k++) tone(660 + k * 220, k * 0.11, 0.16, 'triangle', 0.13); }
 ['3', '4', '5+'].forEach((t, i) => {
   const b = document.createElement('div'); b.className = 'btn age'; b.innerHTML = `<b>${t}</b>`;
   tapBtn(b, () => { if (S.diff !== undefined && i === lvlOf()) { SFX.tap(); return; } setAge(i); squashEl(b); });
   LVL.appendChild(b);
 });
+// шестерёнка «Настройки»: открывается, если подержать палец (чтобы малыш не открыл случайно)
+{ const b = document.createElement('div'); b.className = 'btn age gear'; b.innerHTML = '<b>⚙</b>'; let tm = 0;
+  const up = () => { if (tm) { clearTimeout(tm); tm = 0; b.classList.remove('hold'); SFX.soft(); squashEl(b); } };
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); b.classList.add('hold'); tm = setTimeout(() => { tm = 0; b.classList.remove('hold'); SFX.tap(); openSet(); }, 650); });
+  b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+  LVL.appendChild(b); }
+function openSet() {
+  const off = !!S.noExtra;
+  PAR.innerHTML = `<div class="card small"><div class="x">✕</div><h2>Настройки</h2>
+<h3>Предметы в комнатах с заданиями</h3>
+<div class="ages"><div class="ab sx${off ? '' : ' sel'}" data-x="0">Все предметы</div><div class="ab sx${off ? ' sel' : ''}" data-x="1">Только задание</div></div>
+<p class="dim">«Только задание» — для самых маленьких: в комнате с заданием нажимается лишь то, что нужно для задания, а лишние игрушки убраны и не отвлекают. В столовой, спальне, оранжерее и во дворе всё работает всегда.</p>
+<h3>Возраст</h3>${ageBtns()}</div>`;
+  PAR.classList.add('on');
+  PAR.querySelectorAll('.sx').forEach(b => b.addEventListener('pointerdown', e => { e.stopPropagation(); S.noExtra = b.dataset.x === '1'; save(); SFX.tap(); openSet(); }));
+  bindPar(openSet);
+}
 function squashEl(b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
 // ---------- страничка для родителей и вопрос про возраст ----------
 const PAR = $('par');
@@ -547,7 +564,7 @@ function clearWorld() {
   if (world) {
     scene.remove(world);
     const shared = new Set(Object.values(GEO)); shared.add(_confGeo);
-    world.traverse(o => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); if (o.material && o.material.map) { o.material.map.dispose(); o.material.dispose(); } });
+    world.traverse(o => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); for (const m of (Array.isArray(o.material) ? o.material : o.material ? [o.material] : [])) if (m.map && m.map.dispose) { m.map.dispose(); m.dispose(); } });
   }
   for (let i = cam.children.length - 1; i >= 0; i--) cam.remove(cam.children[i]);
   if (scene.background && scene.background.isTexture) scene.background.dispose();
