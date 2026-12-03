@@ -121,20 +121,23 @@
       for (let y = 0; y < h; y += 4) { g.fillStyle = 'rgba(40,40,40,0.10)'; g.fillRect(0, y, w, 1); }
     }, { repeat: [6, 6] });
     const M = {
-      dash: new T.MeshStandardMaterial({ color: 0x5c5753, roughness: 0.82, metalness: 0, bumpMap: grain, bumpScale: 0.0009, side: T.DoubleSide }),
+      dash: new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.78, metalness: 0, bumpMap: grain, bumpScale: 0.0011, side: T.DoubleSide }),
+      dashTop: new T.MeshStandardMaterial({ color: 0x4d4844, roughness: 0.8, bumpMap: grain, bumpScale: 0.001 }),
+      bezel: new T.MeshStandardMaterial({ color: 0x0e0f10, roughness: 0.38, bumpMap: fineGrain, bumpScale: 0.0003 }),
+      knob: new T.MeshStandardMaterial({ color: 0x5a3a26, roughness: 0.32 }),
       dashDark: new T.MeshStandardMaterial({ color: 0x35373a, roughness: 0.8, bumpMap: grain, bumpScale: 0.0008 }),
-      trim: new T.MeshStandardMaterial({ color: 0x8c8a84, roughness: 0.85, bumpMap: grain, bumpScale: 0.0007, side: T.DoubleSide }),
-      door: new T.MeshStandardMaterial({ color: 0xb4b4b4, roughness: 0.86, bumpMap: grain, bumpScale: 0.0007, side: T.DoubleSide }),
+      trim: new T.MeshStandardMaterial({ color: 0xa29e96, roughness: 0.85, bumpMap: grain, bumpScale: 0.0007, side: T.DoubleSide }),
+      door: new T.MeshStandardMaterial({ color: 0xc4c4c2, roughness: 0.86, bumpMap: grain, bumpScale: 0.0007, side: T.DoubleSide }),
       piano: new T.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.16, metalness: 0.1, envMapIntensity: 1.3 }),
       black: new T.MeshStandardMaterial({ color: 0x111213, roughness: 0.6 }),
       rubber: new T.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.9 }),
-      wheel: new T.MeshStandardMaterial({ color: 0x34383a, roughness: 0.7, bumpMap: grain, bumpScale: 0.0008 }),
+      wheel: new T.MeshStandardMaterial({ color: 0x2c3032, roughness: 0.62, bumpMap: grain, bumpScale: 0.0009 }),
       leather: new T.MeshStandardMaterial({ color: 0x18191b, roughness: 0.55, bumpMap: fineGrain, bumpScale: 0.0006 }),
       chrome: new T.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.18, metalness: 1 }),
       satin: new T.MeshStandardMaterial({ color: 0x8b8e92, roughness: 0.4, metalness: 0.8 }),
       fabric: new T.MeshStandardMaterial({ color: 0xa9a9a9, map: fabricTex, roughness: 0.95 }),
       head: new T.MeshStandardMaterial({ color: 0x9d9a92, roughness: 0.97, bumpMap: fineGrain, bumpScale: 0.0005, side: T.DoubleSide }),
-      carpet: new T.MeshStandardMaterial({ color: 0x1d1e20, roughness: 1 }),
+      carpet: new T.MeshStandardMaterial({ color: 0x1d1e20, roughness: 1, bumpMap: fineGrain, bumpScale: 0.002 }),
       body: new T.MeshStandardMaterial({ color: 0xeef0f1, roughness: 0.32, metalness: 0.1 }),
       glass: new T.MeshPhysicalMaterial({ color: 0xcfe0e6, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.085, envMapIntensity: 1.2, depthWrite: false, side: T.DoubleSide }),
       pants: new T.MeshStandardMaterial({ color: 0x101114, roughness: 0.93, bumpMap: fineGrain, bumpScale: 0.0005 }),
@@ -165,62 +168,127 @@
       const q = cols[ci][Math.round(v * NV)];
       out.set(x, q.y, q.z);
     });
+    (function () {
+      const p = dashGeo.attributes.position, c = new Float32Array(p.count * 3);
+      const top = [0.135, 0.116, 0.1], low = [0.26, 0.25, 0.235];   // linear: тёмный верх, светлый низ
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const dC = bump(x, DRV_X, 0.205, 0.045);
+        let k = smooth(0.70, 0.60, y) * (1 - bump(x, -0.11, 0.24, 0.05)) * (1 - bump(x, DRV_X, 0.30, 0.08));
+        let ao = 1;
+        ao *= 1 - 0.75 * dC * smooth(-0.60, -0.66, z) * smooth(0.60, 0.66, y);            // ниша приборов
+        ao *= 1 - 0.35 * smooth(-1.18, -1.36, z);                                         // под стеклом
+        ao *= 0.72 + 0.28 * smooth(0.30, 0.62, y);                                        // низ в тени
+        ao *= 1 - 0.25 * bump(x, -0.11, 0.2, 0.06) * smooth(0.9, 0.6, y) * smooth(-0.7, -0.5, z); // за консолью
+        for (let j = 0; j < 3; j++) c[i * 3 + j] = (top[j] + (low[j] - top[j]) * k) * ao;
+      }
+      dashGeo.setAttribute('color', new T.BufferAttribute(c, 3));
+    })();
     const dash = add(dashGeo, M.dash);
     dash.receiveShadow = true;
     // lower dash / knee area
     add(sbox(1.56, 0.34, 0.30, 0.05), M.dashDark, 0, 0.30, -0.93);
+    // щели обдува стекла и решётка динамика наверху панели
+    const slotTex = canvasTex(256, 32, (g, w, h) => { g.fillStyle = '#262422'; g.fillRect(0, 0, w, h); g.fillStyle = '#050505'; for (let x = 4; x < w; x += 10) g.fillRect(x, 5, 6, h - 10); });
+    const slotM = new T.MeshStandardMaterial({ map: slotTex, roughness: 0.7 });
+    for (const sx of [-0.33, 0.33]) { const d = add(new T.PlaneGeometry(0.46, 0.028), slotM, sx, 0.9075 + (sx > 0 ? 0.012 : 0), -1.245); d.rotation.x = -Math.PI / 2 + 0.03; }
+    const spkTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#2a2826'; g.fillRect(0, 0, w, h); g.fillStyle = '#070707'; for (let y = 3; y < h; y += 6) for (let x = (y / 6) % 2 ? 6 : 3; x < w; x += 6) { g.beginPath(); g.arc(x, y, 1.5, 0, 7); g.fill(); } }, { repeat: [1, 1] });
+    const spk = add(new T.CircleGeometry(0.055, 28), new T.MeshStandardMaterial({ map: spkTex, roughness: 0.8 }), -0.03, 0.9115, -1.13); spk.rotation.x = -Math.PI / 2 + 0.02; spk.scale.set(1.5, 1, 1);
 
     // ---------- instrument cluster ----------
     const clW = 0.375, clH = 0.158;
-    const faceTex = canvasTex(1024, 432, drawCluster);
+    const faceC = document.createElement('canvas'); faceC.width = 2048; faceC.height = 864;
+    const faceTex = new T.CanvasTexture(faceC); faceTex.encoding = T.sRGBEncoding; faceTex.anisotropy = 8;
+    K.redrawCluster = function () { const g = faceC.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); drawCluster(g, 1024, 432); faceTex.needsUpdate = true; };
+    K.redrawCluster();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(K.redrawCluster);
     const clG = new T.Group();
     clG.position.set(DRV_X, 0.752, -0.698);
     clG.rotation.x = -0.19;
     cab.add(clG);
-    add(new T.PlaneGeometry(clW + 0.05, clH + 0.03), M.black, 0, 0, -0.002, clG);
-    const faceMat = new T.MeshStandardMaterial({ map: faceTex, roughness: 0.75, emissive: 0xffffff, emissiveMap: faceTex, emissiveIntensity: 0.05 });
+    add(new T.PlaneGeometry(clW + 0.09, clH + 0.07), M.black, 0, 0, -0.002, clG);
+    const faceMat = new T.MeshStandardMaterial({ map: faceTex, roughness: 0.7, emissive: 0xffffff, emissiveMap: faceTex, emissiveIntensity: 0.05 });
     add(new T.PlaneGeometry(clW, clH), faceMat, 0, 0, 0, clG);
     K.faceMat = faceMat;
+    // рамка-колодец вокруг шкал
+    (function () {
+      const sh = roundedShape(clW + 0.085, clH + 0.07, 0.05), ho = roundedShape(clW - 0.006, clH - 0.006, 0.034);
+      sh.holes.push(new T.Path(ho.getPoints(10).reverse()));
+      const g = new T.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 3, curveSegments: 12 });
+      add(g, M.bezel, 0, 0, 0.001, clG);
+    })();
     function needle(len, w, color) {
       const g = new T.Group();
-      const s = new T.Shape(); s.moveTo(-w, -len * 0.18); s.lineTo(w, -len * 0.18); s.lineTo(w * 0.35, len); s.lineTo(-w * 0.35, len);
-      const m = new T.Mesh(new T.ShapeGeometry(s), new T.MeshBasicMaterial({ color: color }));
-      m.position.z = 0.003; g.add(m);
-      const cap = new T.Mesh(new T.CylinderGeometry(w * 3.2, w * 3.6, 0.004, 20), M.black);
+      const s = new T.Shape(); s.moveTo(-w, -len * 0.2); s.lineTo(w, -len * 0.2); s.lineTo(w * 0.3, len); s.lineTo(-w * 0.3, len);
+      const mat = new T.MeshBasicMaterial({ color: color });
+      const m = new T.Mesh(new T.ShapeGeometry(s), mat);
+      m.position.z = 0.0045; g.add(m);
+      const cap = new T.Mesh(new T.CylinderGeometry(w * 3.0, w * 3.8, 0.006, 24), M.bezel);
       cap.rotation.x = Math.PI / 2; cap.position.z = 0.004; g.add(cap);
+      g.userData.mat = mat;
       return g;
     }
     const px = (X) => (X / 1024 - 0.5) * clW, py = (Y) => (0.5 - Y / 432) * clH;
-    K.nSpeed = needle(0.058, 0.0016, 0xff5a1f); K.nSpeed.position.set(px(CL.sp.x), py(CL.sp.y), 0); clG.add(K.nSpeed);
+    K.nSpeed = needle(0.058, 0.0017, 0xff5a1f); K.nSpeed.position.set(px(CL.sp.x), py(CL.sp.y), 0); clG.add(K.nSpeed);
     K.nTach = needle(0.03, 0.0013, 0xff3b1a); K.nTach.position.set(px(CL.ta.x), py(CL.ta.y), 0); clG.add(K.nTach);
     K.nFuel = needle(0.02, 0.001, 0xff5a1f); K.nFuel.position.set(px(CL.fu.x), py(CL.fu.y), 0); clG.add(K.nFuel);
     K.nTemp = needle(0.02, 0.001, 0xff5a1f); K.nTemp.position.set(px(CL.te.x), py(CL.te.y), 0); clG.add(K.nTemp);
     K.nFuel.rotation.z = 0.5; K.nTemp.rotation.z = -0.35 + Math.PI;
-    // indicator lamps
-    function lamp(X, Y, draw, color) {
-      const tx = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; draw(g); });
-      const m = new T.Mesh(new T.PlaneGeometry(0.013, 0.013), new T.MeshBasicMaterial({ map: tx, color: color, transparent: true, opacity: 0.06 }));
+    // контрольные лампы
+    function lamp(X, Y, draw, color, size) {
+      const tx = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineJoin = 'round'; draw(g); });
+      const m = new T.Mesh(new T.PlaneGeometry(size || 0.013, size || 0.013), new T.MeshBasicMaterial({ map: tx, color: color, transparent: true, opacity: 0.05 }));
       m.position.set(px(X), py(Y), 0.002); clG.add(m); return m.material;
     }
     const arrow = (dir) => (g) => { g.beginPath(); g.moveTo(32 - 26 * dir, 32); g.lineTo(32 + 2 * dir, 6); g.lineTo(32 + 2 * dir, 20); g.lineTo(32 + 26 * dir, 20); g.lineTo(32 + 26 * dir, 44); g.lineTo(32 + 2 * dir, 44); g.lineTo(32 + 2 * dir, 58); g.fill(); };
-    K.lampL = lamp(388, 84, arrow(1), 0x35ff5a);
-    K.lampR = lamp(640, 84, arrow(-1), 0x35ff5a);
-    K.lampBrake = lamp(250, 330, (g) => { g.lineWidth = 6; g.beginPath(); g.arc(32, 32, 20, 0, 7); g.stroke(); g.fillRect(29, 18, 6, 18); g.fillRect(29, 41, 6, 6); }, 0xff3020);
-    // gear letter display
-    const gearC = document.createElement('canvas'); gearC.width = 128; gearC.height = 64;
+    K.lampL = lamp(262, 62, arrow(1), 0x35ff5a, 0.015);
+    K.lampR = lamp(640, 62, arrow(-1), 0x35ff5a, 0.015);
+    K.lamps = {
+      brake: lamp(338, 400, (g) => { g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 17, 0, 7); g.stroke(); g.beginPath(); g.arc(32, 32, 26, 2.2, 4.1); g.stroke(); g.beginPath(); g.arc(32, 32, 26, -0.95, 0.95); g.stroke(); g.font = 'bold 26px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', 32, 34); }, 0xff3020),
+      batt: lamp(384, 400, (g) => { g.lineWidth = 5; g.strokeRect(10, 20, 44, 30); g.fillRect(16, 13, 10, 7); g.fillRect(38, 13, 10, 7); g.fillRect(16, 33, 10, 4); g.fillRect(38, 33, 10, 4); g.fillRect(41, 30, 4, 10); }, 0xff3020),
+      oil: lamp(430, 400, (g) => { g.lineWidth = 5; g.beginPath(); g.moveTo(8, 30); g.lineTo(20, 30); g.lineTo(26, 24); g.lineTo(40, 24); g.lineTo(44, 30); g.lineTo(58, 22); g.lineTo(46, 44); g.lineTo(16, 44); g.lineTo(16, 34); g.stroke(); g.beginPath(); g.arc(58, 40, 4, 0, 7); g.fill(); }, 0xff3020),
+      check: lamp(476, 400, (g) => { g.lineWidth = 5; g.beginPath(); g.moveTo(12, 26); g.lineTo(22, 26); g.lineTo(26, 20); g.lineTo(44, 20); g.lineTo(44, 26); g.lineTo(54, 30); g.lineTo(54, 44); g.lineTo(44, 48); g.lineTo(22, 48); g.lineTo(12, 40); g.closePath(); g.stroke(); g.fillRect(28, 12, 14, 5); }, 0xffa51f),
+      belt: lamp(522, 400, (g) => { g.beginPath(); g.arc(32, 14, 8, 0, 7); g.fill(); g.lineWidth = 6; g.beginPath(); g.moveTo(20, 28); g.lineTo(44, 28); g.lineTo(46, 56); g.lineTo(18, 56); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(18, 30); g.lineTo(46, 54); g.stroke(); }, 0xff3020),
+      beam: lamp(568, 400, (g) => { g.lineWidth = 5; g.beginPath(); g.moveTo(40, 12); g.quadraticCurveTo(62, 32, 40, 52); g.lineTo(40, 12); g.stroke(); for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(8, 16 + i * 11); g.lineTo(32, 13 + i * 11); g.stroke(); } }, 0x4dff7a),
+    };
+    K.lampBrake = K.lamps.brake;
+    // селектор автомата: P R N D 2 L
+    const gearC = document.createElement('canvas'); gearC.width = 256; gearC.height = 48;
     const gearT = new T.CanvasTexture(gearC); gearT.encoding = T.sRGBEncoding;
-    const gm = new T.Mesh(new T.PlaneGeometry(0.044, 0.022), new T.MeshBasicMaterial({ map: gearT }));
+    const gm = new T.Mesh(new T.PlaneGeometry(0.066, 0.0124), new T.MeshBasicMaterial({ map: gearT }));
     gm.position.set(px(CL.sp.x), py(352), 0.002); clG.add(gm);
     K.setGear = function (g) {
-      const c = gearC.getContext('2d'); c.fillStyle = '#0a0d0a'; c.fillRect(0, 0, 128, 64);
-      c.font = 'bold 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      ['P', 'R', 'N', 'D'].forEach((L, i) => { c.fillStyle = L === g ? '#ffb23a' : '#3a3f3a'; c.fillText(L, 19 + i * 30, 34); });
+      const c = gearC.getContext('2d'); c.fillStyle = '#070908'; c.fillRect(0, 0, 256, 48);
+      c.font = 'bold 30px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      ['P', 'R', 'N', 'D', '2', 'L'].forEach((L, i) => {
+        if (L === g) { c.fillStyle = L === 'R' ? '#ff5a3a' : '#ffb23a'; c.fillRect(8 + i * 41, 6, 34, 36); c.fillStyle = '#070908'; } else c.fillStyle = '#4a4f4a';
+        c.fillText(L, 25 + i * 41, 26);
+      });
       gearT.needsUpdate = true;
     };
     K.setGear('D');
-    // lens
-    const lens = add(new T.PlaneGeometry(clW + 0.04, clH + 0.02), new T.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false }), 0, 0, 0.022, clG);
-    lens.rotation.x = 0.12;
+    // одометр, который считает
+    const odoC = document.createElement('canvas'); odoC.width = 256; odoC.height = 64;
+    const odoT = new T.CanvasTexture(odoC); odoT.encoding = T.sRGBEncoding;
+    const om = new T.Mesh(new T.PlaneGeometry(0.04, 0.01), new T.MeshBasicMaterial({ map: odoT }));
+    om.position.set(px(CL.sp.x - 8), py(CL.sp.y + 58), 0.002); clG.add(om);
+    let odoShown = -1;
+    K.setOdo = function (km) {
+      const v = Math.floor(km * 10); if (v === odoShown) return; odoShown = v;
+      const c = odoC.getContext('2d'); c.fillStyle = '#0b100b'; c.fillRect(0, 0, 256, 64);
+      c.font = '44px "PT Mono", monospace'; c.textAlign = 'right'; c.textBaseline = 'middle';
+      c.fillStyle = '#a9c4a2'; c.fillText(String(Math.floor(v / 10)), 196, 34);
+      c.fillStyle = '#16100e'; c.fillRect(202, 6, 46, 52); c.fillStyle = '#f0e8d8'; c.fillText(String(v % 10), 240, 34);
+      odoT.needsUpdate = true;
+    };
+    K.setOdo(287415.3);
+    K.setBacklight = function (k) {
+      faceMat.emissiveIntensity = 0.05 + 0.85 * k;
+      for (const n of [K.nSpeed, K.nTach, K.nFuel, K.nTemp]) n.userData.mat.color.setRGB(1, 0.1 + 0.12 * k, 0.012);
+    };
+    // стекло приборов
+    const lens = add(new T.PlaneGeometry(clW + 0.03, clH + 0.02), new T.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, roughness: 0.04, depthWrite: false, envMapIntensity: 1.4 }), 0, 0, 0.026, clG);
+    lens.rotation.x = 0.14; lens.renderOrder = 4;
 
     // ---------- centre console ----------
     const cs = new T.Group(); cs.position.set(-0.11, 0.715, -0.522); cs.rotation.x = -0.07; cab.add(cs);
@@ -235,22 +303,47 @@
     // head unit sticking out of the panel, as in the video
     const hu = new T.Group(); hu.position.set(0.0, 0.058, 0.02); cs.add(hu);
     add(sbox(0.2, 0.118, 0.07, 0.006, 3), M.black, 0, 0, 0.02, hu);
-    const scrTex = canvasTex(256, 144, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#4a3630'); gr.addColorStop(0.5, '#33262a'); gr.addColorStop(1, '#1d181d');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(255,255,255,0.05)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(w * 0.55, 0); g.lineTo(w * 0.25, h); g.lineTo(0, h); g.fill();
-    });
-    add(new T.PlaneGeometry(0.168, 0.094), new T.MeshStandardMaterial({ map: scrTex, roughness: 0.12, metalness: 0.2, envMapIntensity: 1.5 }), -0.006, 0.004, 0.0556, hu);
+    const scrC = document.createElement('canvas'); scrC.width = 512; scrC.height = 288;
+    const scrTex = new T.CanvasTexture(scrC); scrTex.encoding = T.sRGBEncoding; scrTex.anisotropy = 8;
+    const scrMat = new T.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.1, metalness: 0.2, envMapIntensity: 1.4, emissive: 0xffffff, emissiveMap: scrTex, emissiveIntensity: 0 });
+    let scrOn = -1, scrMin = -1;
+    K.setScreen = function (on, date) {
+      const mn = date ? date.getHours() * 60 + date.getMinutes() : 0;
+      if (on === scrOn && mn === scrMin) return; scrOn = on; scrMin = mn;
+      const g = scrC.getContext('2d'), w = 512, h = 288;
+      g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+      if (on) {
+        const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0b1a2e'); gr.addColorStop(1, '#03070d'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        g.fillStyle = '#0f2744'; g.fillRect(0, 0, w, 44);
+        g.fillStyle = '#dfe9f5'; g.font = '500 26px Rubik, Arial'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText('Радио', 16, 23);
+        const hh = String(date.getHours()).padStart(2, '0'), mm = String(date.getMinutes()).padStart(2, '0');
+        g.textAlign = 'right'; g.fillText(hh + ':' + mm, w - 16, 23);
+        g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = '500 76px Rubik, Arial'; g.fillText('101.2', 28, 120);
+        g.font = '500 24px Rubik, Arial'; g.fillStyle = '#7fb6ff'; g.fillText('FM', 250, 138);
+        g.fillStyle = '#9fb3c8'; g.font = '22px Rubik, Arial'; g.fillText('Дорожная волна', 30, 178);
+        for (let i = 0; i < 18; i++) { const bh = 14 + ((i * 37) % 23) * 2.2; g.fillStyle = i % 5 === 0 ? '#ffb23a' : '#2f7bd8'; g.fillRect(300 + i * 11, 180 - bh, 8, bh); }
+        g.strokeStyle = '#2a4a70'; g.lineWidth = 2;
+        ['◀◀', '▶', '▶▶', '≡', '♪'].forEach((t, i) => { g.strokeRect(18 + i * 98, 216, 86, 54); g.fillStyle = '#cfe0f2'; g.font = '26px Arial'; g.textAlign = 'center'; g.fillText(t, 61 + i * 98, 244); });
+      }
+      scrTex.needsUpdate = true; scrMat.emissiveIntensity = on ? 0.85 : 0;
+    };
+    K.setScreen(false);
+    add(new T.PlaneGeometry(0.168, 0.094), scrMat, -0.006, 0.004, 0.0556, hu);
+    for (let i = 0; i < 5; i++) add(sbox(0.007, 0.012, 0.004, 0.0015, 2), M.dashDark, 0.089, 0.036 - i * 0.017, 0.0555, hu);   // кнопки сбоку экрана
     add(new T.BoxGeometry(0.004, 0.118, 0.085), M.satin, 0.102, 0, 0.012, hu);
     add(new T.BoxGeometry(0.004, 0.118, 0.085), M.satin, -0.102, 0, 0.012, hu);
     add(new T.BoxGeometry(0.19, 0.008, 0.004), M.satin, 0, -0.054, 0.056, hu);
     add(new T.CylinderGeometry(0.008, 0.008, 0.04, 12), M.chrome, 0.112, -0.02, 0.03, hu);
     add(new T.BoxGeometry(0.15, 0.02, 0.01), M.black, 0, -0.03, 0.02, cs); // slot under the unit
+    add(sbox(0.09, 0.036, 0.012, 0.006, 3), M.bezel, 0, -0.078, 0.022, cs);   // кармашек между дефлекторами
+    add(new T.BoxGeometry(0.076, 0.022, 0.004), M.rubber, 0, -0.078, 0.029, cs);
     function vent(w, h, parent, x, y, z, slats) {
       const g = new T.Group(); g.position.set(x, y, z); parent.add(g);
-      add(new T.BoxGeometry(w, h, 0.004), M.rubber, 0, 0, 0, g);
-      for (let i = 0; i < slats; i++) { const s = add(new T.BoxGeometry(w * 0.94, 0.0035, 0.016), M.dashDark, 0, -h / 2 + ((i + 0.5) / slats) * h, 0.006, g); s.rotation.x = 0.5; }
-      add(new T.BoxGeometry(0.005, h, 0.014), M.dashDark, 0, 0, 0.008, g);
+      add(sbox(w + 0.012, h + 0.012, 0.012, 0.005, 3), M.bezel, 0, 0, -0.002, g);
+      add(new T.BoxGeometry(w, h, 0.004), M.rubber, 0, 0, 0.003, g);
+      for (let i = 0; i < slats; i++) { const s = add(new T.BoxGeometry(w * 0.96, 0.0028, 0.015), M.dashDark, 0, -h / 2 + ((i + 0.5) / slats) * h, 0.008, g); s.rotation.x = 0.45; }
+      for (const fx of [-0.3, 0, 0.3]) add(new T.BoxGeometry(0.003, h * 0.96, 0.01), M.black, fx * w, 0, 0.006, g);
+      add(sbox(0.012, 0.008, 0.01, 0.003, 2), M.dashDark, 0, 0, 0.016, g);
       return g;
     }
     vent(0.12, 0.05, cs, -0.105, -0.075, 0.02, 5);
@@ -270,14 +363,29 @@
       const k2 = add(new T.CylinderGeometry(0.012, 0.014, 0.016, 20), M.dashDark, kx, 0, 0.036, cl); k2.rotation.x = Math.PI / 2;
       add(new T.BoxGeometry(0.003, 0.012, 0.002), new T.MeshBasicMaterial({ color: 0xdddddd }), kx, 0.014, 0.0315, cl);
     }
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) add(sbox(0.026, 0.018, 0.01, 0.003, 2), M.black, -0.135 + i * 0.032, -0.012 + j * 0.024, 0.012, cl);
+    const dialTex = [0, 1, 2].map((kind) => canvasTex(128, 128, (g) => {
+      g.clearRect(0, 0, 128, 128); g.translate(64, 64); g.strokeStyle = '#e8e8e4'; g.fillStyle = '#e8e8e4'; g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 15px Arial';
+      for (let i = 0; i <= 6; i++) {
+        const a = Math.PI * (0.8 + (1.4 * i) / 6), c = Math.cos(a), sn = Math.sin(a);
+        if (kind === 1) g.strokeStyle = i < 3 ? '#5aa2ff' : i > 3 ? '#ff5a4a' : '#e8e8e4';
+        g.lineWidth = kind === 0 ? 2 + i * 0.9 : 3; g.beginPath(); g.moveTo(c * 47, sn * 47); g.lineTo(c * 55, sn * 55); g.stroke();
+        if (kind === 0 && i % 2 === 0) g.fillText(String(i / 2), c * 38 * 1.62, sn * 38 * 1.62 + 1);
+      }
+      if (kind === 1) { g.lineWidth = 3; g.strokeStyle = '#5aa2ff'; g.beginPath(); g.arc(0, 0, 60, Math.PI * 0.8, Math.PI * 1.45); g.stroke(); g.strokeStyle = '#ff5a4a'; g.beginPath(); g.arc(0, 0, 60, Math.PI * 1.55, Math.PI * 2.2); g.stroke(); }
+    }));
+    for (let i = 0; i < 3; i++) add(new T.PlaneGeometry(0.068, 0.068), new T.MeshBasicMaterial({ map: dialTex[i], transparent: true, opacity: 0.85 }), -0.02 + i * 0.075, 0, 0.0108, cl);
+    const ledM = new T.MeshBasicMaterial({ color: 0xffa51f });
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      add(sbox(0.026, 0.018, 0.01, 0.003, 2), M.black, -0.135 + i * 0.032, -0.012 + j * 0.024, 0.012, cl);
+      add(new T.BoxGeometry(0.008, 0.002, 0.001), i === 0 && j === 1 ? ledM : M.dashDark, -0.135 + i * 0.032, -0.006 + j * 0.024, 0.0172, cl);
+    }
     // side vents and the small round cap on the passenger side
     const vL = vent(0.11, 0.055, cab, -0.64, 0.79, -0.575, 5); vL.rotation.x = -0.1;
     const vR = vent(0.07, 0.085, cab, 0.69, 0.775, -0.575, 7); vR.rotation.x = -0.1;
     const cap1 = add(new T.CylinderGeometry(0.022, 0.024, 0.012, 24), M.dashDark, -0.47, 0.82, -0.585); cap1.rotation.x = Math.PI / 2 - 0.3;
     const cap2 = add(new T.CylinderGeometry(0.02, 0.022, 0.014, 24), M.black, 0.685, 0.855, -0.565); cap2.rotation.x = Math.PI / 2 - 0.3;
     // lid of the compartment on top of the dash (passenger side), sunglasses, air freshener by the head unit
-    const lid = add(sbox(0.3, 0.006, 0.2, 0.003, 2), M.dash, -0.42, 0.9, -0.93); lid.rotation.x = -0.03;
+    const lid = add(sbox(0.3, 0.006, 0.2, 0.003, 2), M.dashTop, -0.42, 0.9, -0.93); lid.rotation.x = -0.03;
     add(new T.BoxGeometry(0.31, 0.002, 0.21), M.rubber, -0.42, 0.8985, -0.93);
     const gl = new T.Group(); gl.position.set(0.3, 0.925, -1.12); gl.rotation.y = 0.15; cab.add(gl);
     const lensM = new T.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.1, metalness: 0.5 });
@@ -303,34 +411,68 @@
     // stitching along the inner side of the rim
     const stitch = canvasTex(64, 8, (g) => { g.clearRect(0, 0, 64, 8); g.fillStyle = '#6b6b6b'; for (let i = 0; i < 64; i += 8) g.fillRect(i + 1, 3, 5, 2); }, { repeat: [40, 1] });
     add(new T.TorusGeometry(R - K.TUBE_R * 0.93, 0.0022, 6, 72), new T.MeshStandardMaterial({ map: stitch, transparent: true, roughness: 0.9, alphaTest: 0.3 }), 0, 0, 0.004, spin);
-    // hub pad
-    const padG = new T.Group(); padG.position.z = -0.028; spin.add(padG); K.hornPad = padG;
-    const pad = add(sbox(0.2, 0.125, 0.06, 0.03, 10), M.wheel, 0, -0.006, 0, padG);
-    (function () { // trapezoid: narrower at the bottom, puffed in the middle
-      const p = pad.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        const k = 1 + (y / 0.0625) * 0.12;
-        const puff = z > 0 ? 0.012 * (1 - Math.pow(x / 0.1, 2)) * (1 - Math.pow(y / 0.0625, 2)) : 0;
-        p.setXYZ(i, x * k, y, z + puff);
+    // ступица: одна «подушка» с четырьмя спицами, перетекающими в обод
+    const padG = new T.Group(); spin.add(padG); K.hornPad = padG;
+    (function () {
+      const SP = [[1.42, 0.17, 0.11], [-1.42, 0.17, 0.11], [2.56, 0.135, 0.09], [-2.56, 0.135, 0.09]];
+      function Rs(th) {
+        const sn = Math.abs(Math.sin(th)), cs = Math.cos(th), a = cs > 0 ? 0.108 : 0.096, b = cs > 0 ? 0.054 : 0.08, n = 3.2;
+        const rp = 1 / Math.pow(Math.pow(sn / a, n) + Math.pow(Math.abs(cs) / b, n), 1 / n);
+        let L = 0;
+        for (const q of SP) { let d = Math.atan2(Math.sin(th - q[0]), Math.cos(th - q[0])); L = Math.max(L, bump(d, 0, q[1], q[2])); }
+        return rp + (R - 0.004 - rp) * L;
       }
-      pad.geometry.computeVertexNormals();
+      const NU = 192, NV = 30;
+      const g = gridSurf(NU, NV, (u, v, o) => {
+        const th = Math.PI + u * Math.PI * 2, s = v * Math.PI, front = v <= 0.5;
+        const rho = Math.pow(Math.sin(s), 0.5), r = Rs(th) * rho;
+        const zm = -0.02 + 0.02 * smooth(0.085, 0.186, r);
+        const tf = 0.011 + 0.011 * (1 - smooth(0.07, 0.15, r)), tb = 0.012 + 0.022 * (1 - smooth(0.05, 0.14, r));
+        const puff = 0.012 * Math.max(0, 1 - Math.pow(r / 0.105, 2));
+        const c = Math.cos(s), e = Math.sign(c) * Math.pow(Math.abs(c), 0.6);
+        o.set(r * Math.sin(th), r * Math.cos(th), zm + (front ? e * (tf + puff) : e * tb));
+      });
+      const p = g.attributes.position, uv = g.attributes.uv, nr = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 0.4 + 0.5, p.getY(i) / 0.4 + 0.5);
+      for (let j = 0; j <= NV; j++) {     // шов по углу: общие нормали
+        const a = j, b = NU * (NV + 1) + j, x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1;
+        nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
+      }
+      const tex = canvasTex(1024, 1024, (c, w, h) => {
+        c.fillStyle = '#34383a'; c.fillRect(0, 0, w, h);
+        const X = (x) => (x / 0.4 + 0.5) * w, Y = (y) => (0.5 - y / 0.4) * h, S = w / 0.4;
+        // крышка подушки безопасности: шов по контуру и разрыв посередине
+        c.strokeStyle = 'rgba(8,9,10,0.75)'; c.lineWidth = 3; c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(X(-0.09), Y(0.04)); c.quadraticCurveTo(X(0), Y(0.052), X(0.09), Y(0.04)); c.lineTo(X(0.08), Y(-0.062)); c.quadraticCurveTo(X(0), Y(-0.074), X(-0.08), Y(-0.062)); c.closePath(); c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,0.05)'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(-0.088), Y(0.037)); c.quadraticCurveTo(X(0), Y(0.049), X(0.088), Y(0.037)); c.stroke();
+        // общий овал-эмблема, тиснёный
+        c.strokeStyle = 'rgba(10,11,12,0.8)'; c.lineWidth = 5; c.beginPath(); c.ellipse(X(0), Y(-0.004), 0.03 * S, 0.02 * S, 0, 0, 7); c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,0.10)'; c.lineWidth = 2; c.beginPath(); c.ellipse(X(0), Y(-0.0048), 0.03 * S, 0.02 * S, 0, 0, 7); c.stroke();
+        c.fillStyle = 'rgba(10,11,12,0.7)'; c.fillRect(X(-0.015), Y(-0.001), 0.03 * S, 0.006 * S);
+        c.fillStyle = 'rgba(12,13,14,0.85)'; c.font = '600 ' + Math.round(0.0085 * S) + 'px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SRS AIRBAG', X(0.048), Y(-0.05));
+        // мягкое затемнение к краям
+        const gr = c.createRadialGradient(X(0), Y(0), 0.05 * S, X(0), Y(0), 0.2 * S); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.3)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      });
+      const m = add(g, new T.MeshStandardMaterial({ map: tex, roughness: 0.6, bumpMap: grain, bumpScale: 0.0009, side: T.DoubleSide }), 0, 0, 0, padG);
+      m.castShadow = true;
     })();
-    const emb = add(new T.TorusGeometry(0.02, 0.0022, 8, 40), M.wheel, 0, -0.004, 0.043, padG); emb.scale.set(1.5, 1, 1);
-    add(sbox(0.03, 0.006, 0.004, 0.0015, 2), M.wheel, 0, -0.004, 0.044, padG);
-    const srs = canvasTex(256, 32, (g) => { g.clearRect(0, 0, 256, 32); g.fillStyle = '#1c1e20'; g.font = '600 22px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SRS AIRBAG', 128, 17); });
-    const srsM = add(new T.PlaneGeometry(0.075, 0.0095), new T.MeshStandardMaterial({ map: srs, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }), 0.045, -0.045, 0.0335, padG); srsM.rotation.z = 0.0;
-    // four spokes
-    function spoke(ang, w, th) {
-      const a0 = new T.Vector3(Math.sin(ang) * 0.085, Math.cos(ang) * 0.05 - 0.004, -0.03), a1 = new T.Vector3(Math.sin(ang) * (R - 0.004), Math.cos(ang) * (R - 0.004), -0.002);
-      const len = a0.distanceTo(a1);
-      const m = add(sbox(w, len + 0.03, th, th * 0.45, 4), M.wheel, 0, 0, 0, spin);
-      m.position.copy(a0).add(a1).multiplyScalar(0.5);
-      m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), a1.clone().sub(a0).normalize());
-    }
-    spoke(1.42, 0.05, 0.03); spoke(-1.42, 0.05, 0.03); spoke(2.55, 0.04, 0.028); spoke(-2.55, 0.04, 0.028);
+    // приливы под большие пальцы на 10 и 2 часа
+    for (const sd of [1, -1]) { const tb = add(sbox(0.03, 0.05, 0.03, 0.013, 4), rimMat, sd * Math.sin(1.05) * (R - 0.012), Math.cos(1.05) * (R - 0.012), -0.002, spin); tb.rotation.z = -sd * 1.05; }
     // column shroud + stalks (do not rotate with the wheel)
     const shroud = add(sbox(0.13, 0.12, 0.26, 0.04, 6), M.wheel, 0, -0.012, -0.17, mount);
+    add(new T.BoxGeometry(0.132, 0.002, 0.24), M.rubber, 0, -0.012, -0.17, mount);     // стык половин кожуха
+    // рычаг автомата на рулевой колонке (слева), ручка под дерево
+    const selP = new T.Group(); selP.position.set(-0.045, 0.01, -0.15); mount.add(selP);
+    const selA = new T.Group(); selP.add(selA);
+    add(new T.CylinderGeometry(0.006, 0.0075, 0.2, 10), M.chrome, -0.1, 0, 0, selA).rotation.z = Math.PI / 2;
+    add(new T.CylinderGeometry(0.011, 0.011, 0.03, 12), M.black, -0.02, 0, 0, selA).rotation.z = Math.PI / 2;
+    const selK = add(sbox(0.062, 0.036, 0.03, 0.014, 5), M.knob, -0.215, 0.004, 0.004, selA); selK.rotation.z = 0.25;
+    add(sbox(0.012, 0.012, 0.006, 0.003, 2), M.black, -0.24, 0.002, 0.012, selA);
+    const SEL = { P: 0.0, R: 0.14, N: 0.28, D: 0.42 };
+    K.selAng = 0; K.selTarget = 0;
+    K.setSelector = function (sel) { K.selTarget = SEL[sel] === undefined ? 0 : SEL[sel]; K.setGear(sel); };
+    K.selectorUpdate = function (dt) { K.selAng += (K.selTarget - K.selAng) * Math.min(1, dt * 14); selA.rotation.set(0, 0.22, -0.16 + K.selAng); };
+    K.selectorUpdate(1);
     add(new T.CylinderGeometry(0.05, 0.05, 0.03, 24), M.black, 0, 0, -0.045, mount).rotation.x = Math.PI / 2;
     function stalk(side) {
       const piv = new T.Group(); piv.position.set(side * 0.05, 0.012, -0.095); mount.add(piv);
@@ -355,6 +497,31 @@
       o.set(x, WS.by + (WS.ty - WS.by) * v, WS.bz + (WS.tz - WS.bz) * v - bow);
     });
     const ws = add(wsGeo, M.glass); ws.renderOrder = 5;
+    // пыль на стекле: загорается, когда едешь против солнца; чище там, где ходят дворники
+    const dustTex = canvasTex(1024, 512, (g, w, h) => {
+      g.fillStyle = '#5a5a5a'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26000; i++) { const v = 60 + rnd() * 150; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.5)'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.6, 1 + rnd() * 1.6); }
+      for (let i = 0; i < 260; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.1 + rnd() * 0.3) + ')'; g.beginPath(); g.arc(rnd() * w, rnd() * h, 1 + rnd() * 2.5, 0, 7); g.fill(); }
+      for (let i = 0; i < 40; i++) { const x = rnd() * w, y = rnd() * h * 0.7; g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2 + rnd() * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 8, y + 30 + rnd() * 90); g.stroke(); }
+      for (const pv of [[0.84, 0.5], [0.43, 0.52]]) {
+        const cx = pv[0] * w, cy = h * 0.985, rx = (pv[1] / 1.5) * w, ry = (pv[1] / 0.914) * h;
+        g.save(); g.translate(cx, cy); g.scale(rx, ry);
+        g.fillStyle = 'rgba(0,0,0,0.78)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1, Math.PI * 1.02, Math.PI * 1.5); g.closePath(); g.fill();
+        g.restore();
+        g.save(); g.translate(cx, cy); g.scale(rx, ry); g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 0.012; g.beginPath(); g.arc(0, 0, 1, Math.PI * 1.02, Math.PI * 1.5); g.stroke();
+        for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 0.006; g.beginPath(); g.arc(0, 0, 0.3 + rnd() * 0.65, Math.PI * 1.02, Math.PI * 1.5); g.stroke(); }
+        g.restore();
+      }
+      const ed = g.createLinearGradient(0, 0, 0, h); ed.addColorStop(0, 'rgba(255,255,255,0.22)'); ed.addColorStop(0.2, 'rgba(255,255,255,0)'); ed.addColorStop(0.9, 'rgba(255,255,255,0)'); ed.addColorStop(1, 'rgba(255,255,255,0.12)'); g.fillStyle = ed; g.fillRect(0, 0, w, h);
+      g.filter = 'blur(0.7px)'; g.drawImage(g.canvas, 0, 0); g.filter = 'none';
+    }, { data: true });
+    K.dustMat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+      uniforms: { tex: { value: dustTex }, sunDir: { value: new T.Vector3(0, 1, 0) }, vis: { value: 1 }, tint: { value: new T.Color(1, 0.86, 0.66) }, amb: { value: 0.05 } },
+      vertexShader: 'varying vec2 vUv; varying vec3 wp; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); wp = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
+      fragmentShader: 'varying vec2 vUv; varying vec3 wp; uniform sampler2D tex; uniform vec3 sunDir; uniform float vis; uniform vec3 tint; uniform float amb; void main(){ vec3 V = normalize(wp-cameraPosition); float s = max(dot(V, normalize(sunDir)),0.0); float g = amb + vis*(pow(s,3.0)*0.2 + pow(s,18.0)*0.4 + pow(s,120.0)*0.9); float d = texture2D(tex, vUv).r; gl_FragColor = vec4(tint*d*g, 1.0); }',
+    });
+    const dust = add(wsGeo, K.dustMat); dust.renderOrder = 6;
     // black frit band at the bottom and the top of the glass
     const fritMat = new T.MeshBasicMaterial({ color: 0x050505, side: T.DoubleSide });
     add(gridSurf(12, 1, (u, v, o) => { const x = (u * 2 - 1) * WS.bx, bow = 0.06 * (1 - Math.pow(u * 2 - 1, 2)); const vv = v * 0.045; o.set(x, WS.by + 0.6 * vv - 0.01, WS.bz + 0.69 * vv - bow - 0.001); }), fritMat);
@@ -389,6 +556,13 @@
       add(sbox(0.022, 0.03, 0.2, 0.01, 3), M.head, -s * 0.03, -0.02, 0, gh);
       for (const z of [-0.1, 0.1]) add(sbox(0.045, 0.035, 0.04, 0.012, 3), M.head, -s * 0.012, -0.012, z, gh);
     }
+    (function () {
+      const a = V(-0.775, 0.86, -1.33), b = V(-0.69, 1.53, -0.58), at = (t, off) => a.clone().lerp(b, t).add(V(off, -0.012, 0.03));
+      beam(at(0.56, 0.062), at(0.82, 0.062), 0.022, 0.026, M.trim, 0.009);
+      for (const t of [0.56, 0.82]) beam(at(t, 0.03), at(t, 0.066), 0.03, 0.034, M.trim, 0.01);
+    })();
+    const matTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#141415'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = '#232425'; g.fillRect(0, y, w, 3); } g.strokeStyle = '#2c2d2e'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6); });
+    for (const sx of [DRV_X, -DRV_X]) { const fm = add(new T.PlaneGeometry(0.5, 0.62), new T.MeshStandardMaterial({ map: matTex, roughness: 0.75 }), sx, 0.004, -0.42); fm.rotation.x = -Math.PI / 2; }
     // roof headliner
     const roofOut = add(new T.BoxGeometry(1.66, 0.05, 3.5), M.body, 0, 1.62, 0.95); roofOut.castShadow = true;
     for (const s of [1, -1]) { const sd = add(new T.BoxGeometry(0.03, 0.95, 4.1), M.body, s * 0.83, 0.47, 0.6); sd.castShadow = true; }
@@ -410,17 +584,38 @@
     for (const s of [1, -1]) add(new T.BoxGeometry(0.03, 0.95, 1.95), M.trim, s * 0.775, 0.475, 1.62);
 
     // doors
-    const doorTex = canvasTex(512, 256, (g, w, h) => {
-      g.fillStyle = '#6a6d6f'; g.fillRect(0, 0, w, h);
-      // fabric insert
-      g.fillStyle = '#8a8c8b'; g.beginPath();
-      g.moveTo(60, 70); g.quadraticCurveTo(250, 40, 470, 62); g.lineTo(476, 118); g.quadraticCurveTo(250, 128, 56, 122); g.closePath(); g.fill();
-      for (let i = 0; i < 2500; i++) { g.fillStyle = 'rgba(60,60,60,0.12)'; g.fillRect(60 + rnd() * 410, 55 + rnd() * 68, 2, 1); }
-      // speaker grille
-      for (let a = 0; a < 420; a++) { const r = Math.sqrt(rnd()) * 34, t = rnd() * 6.283; g.fillStyle = 'rgba(15,15,15,0.8)'; g.fillRect(96 + Math.cos(t) * r, 196 + Math.sin(t) * r * 0.9, 2, 2); }
-      g.strokeStyle = 'rgba(30,30,30,0.5)'; g.lineWidth = 2; g.beginPath(); g.ellipse(96, 196, 38, 35, 0, 0, 7); g.stroke();
-      // pocket shadow
-      g.fillStyle = 'rgba(20,20,20,0.35)'; g.beginPath(); g.moveTo(180, 205); g.lineTo(480, 200); g.lineTo(480, 212); g.lineTo(180, 214); g.fill();
+    const doorTex = canvasTex(1024, 512, (g, w, h) => {
+      const Z = (z) => ((z + 1.2) / 1.8) * w, Y = (y) => (1 - (y - 0.03) / 0.93) * h;
+      g.fillStyle = '#8b8d8e'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16000; i++) { const v = 110 + rnd() * 60; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.16)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+      // верхний валик темнее
+      g.fillStyle = '#6f7172'; g.fillRect(0, 0, w, Y(0.875));
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, Y(0.875) - 2, w, 4);
+      // тканевая вставка
+      g.save(); g.beginPath();
+      g.moveTo(Z(-1.08), Y(0.85)); g.lineTo(Z(0.5), Y(0.85)); g.quadraticCurveTo(Z(0.54), Y(0.76), Z(0.5), Y(0.665)); g.lineTo(Z(-0.98), Y(0.665)); g.quadraticCurveTo(Z(-1.12), Y(0.75), Z(-1.08), Y(0.85)); g.closePath();
+      g.fillStyle = '#b6b7b4'; g.fill(); g.clip();
+      for (let i = 0; i < 22000; i++) { const v = 150 + rnd() * 70; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 6) + ',0.35)'; g.fillRect(rnd() * w, Y(0.86) + rnd() * (Y(0.65) - Y(0.86)), 3, 1); }
+      for (let y = Y(0.86); y < Y(0.65); y += 3) { g.fillStyle = 'rgba(60,60,60,0.07)'; g.fillRect(0, y, w, 1); }
+      const sh = g.createLinearGradient(0, Y(0.85), 0, Y(0.665)); sh.addColorStop(0, 'rgba(0,0,0,0.28)'); sh.addColorStop(0.18, 'rgba(0,0,0,0)'); sh.addColorStop(0.8, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.2)'); g.fillStyle = sh; g.fillRect(0, 0, w, h);
+      g.restore();
+      g.strokeStyle = 'rgba(30,30,30,0.55)'; g.lineWidth = 3; g.beginPath();
+      g.moveTo(Z(-1.08), Y(0.85)); g.lineTo(Z(0.5), Y(0.85)); g.quadraticCurveTo(Z(0.54), Y(0.76), Z(0.5), Y(0.665)); g.lineTo(Z(-0.98), Y(0.665)); g.quadraticCurveTo(Z(-1.12), Y(0.75), Z(-1.08), Y(0.85)); g.stroke();
+      // овальная ниша ручки
+      g.fillStyle = '#77797a'; g.beginPath(); g.ellipse(Z(-0.5), Y(0.76), 0.115 / 1.8 * w, 0.052 / 0.93 * h, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(20,20,20,0.6)'; g.lineWidth = 3; g.stroke();
+      // тень под подлокотником и линия кармана
+      const ar = g.createLinearGradient(0, Y(0.57), 0, Y(0.44)); ar.addColorStop(0, 'rgba(0,0,0,0.5)'); ar.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = ar; g.fillRect(Z(-1.1), Y(0.57), Z(0.55) - Z(-1.1), Y(0.44) - Y(0.57));
+      g.fillStyle = 'rgba(10,10,10,0.75)'; g.beginPath(); g.moveTo(Z(-0.62), Y(0.285)); g.lineTo(Z(0.42), Y(0.3)); g.lineTo(Z(0.42), Y(0.265)); g.lineTo(Z(-0.62), Y(0.25)); g.fill();
+      const pk = g.createLinearGradient(0, Y(0.25), 0, Y(0.05)); pk.addColorStop(0, 'rgba(255,255,255,0.08)'); pk.addColorStop(1, 'rgba(0,0,0,0.3)'); g.fillStyle = pk; g.fillRect(Z(-0.7), Y(0.25), Z(0.5) - Z(-0.7), Y(0.05) - Y(0.25));
+      // решётка динамика
+      const sx = Z(-0.9), sy = Y(0.3), sr = 0.095 / 1.8 * w;
+      g.fillStyle = '#5c5e60'; g.beginPath(); g.arc(sx, sy, sr * 1.12, 0, 7); g.fill();
+      g.fillStyle = '#3a3c3e'; g.beginPath(); g.arc(sx, sy, sr, 0, 7); g.fill();
+      g.fillStyle = '#0c0c0d'; for (let yy = -sr; yy < sr; yy += 5) for (let xx = -sr + ((yy / 5) & 1 ? 2.5 : 0); xx < sr; xx += 5) if (xx * xx + yy * yy < sr * sr * 0.9) { g.beginPath(); g.arc(sx + xx, sy + yy, 1.4, 0, 7); g.fill(); }
+      // низ потемнее и потёртости
+      const lo = g.createLinearGradient(0, Y(0.2), 0, h); lo.addColorStop(0, 'rgba(0,0,0,0)'); lo.addColorStop(1, 'rgba(0,0,0,0.42)'); g.fillStyle = lo; g.fillRect(0, Y(0.2), w, h - Y(0.2));
+      for (let i = 0; i < 30; i++) { g.strokeStyle = 'rgba(40,40,40,0.12)'; g.lineWidth = 1; const x = rnd() * w, y = Y(0.3) + rnd() * 120; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 20 + rnd() * 50, y + (rnd() - 0.5) * 10); g.stroke(); }
     });
     doorTex.flipY = true;
     function door(s) {
@@ -439,10 +634,14 @@
       const m = new T.Mesh(geo, mat); m.receiveShadow = true; g.add(m);
       // handle recess + chrome lever
       const rec = new T.Mesh(sbox(0.012, 0.055, 0.12, 0.005, 3), M.black); rec.position.set(0.752, 0.76, -0.5); g.add(rec);
-      const lev = new T.Mesh(sbox(0.012, 0.028, 0.075, 0.005, 3), M.satin); lev.position.set(0.745, 0.762, -0.49); g.add(lev);
+      const lev = new T.Mesh(sbox(0.012, 0.028, 0.075, 0.005, 3), M.chrome); lev.position.set(0.745, 0.762, -0.49); g.add(lev);
+      const lockB = new T.Mesh(sbox(0.012, 0.016, 0.022, 0.004, 2), M.dashDark); lockB.position.set(0.748, 0.764, -0.57); g.add(lockB);
+      const spr = new T.Mesh(new T.TorusGeometry(0.1, 0.006, 8, 36), M.dashDark); spr.position.set(0.742, 0.3, -0.9); spr.rotation.y = Math.PI / 2; g.add(spr);
+      const pin = new T.Mesh(new T.CylinderGeometry(0.005, 0.006, 0.03, 8), M.black); pin.position.set(0.752, 0.975, 0.42); g.add(pin);
+      const seal = new T.Mesh(new T.BoxGeometry(0.012, 0.012, 1.78), M.rubber); seal.position.set(0.756, 0.972, -0.3); g.add(seal);
       // window switches on the armrest
       const sw = new T.Mesh(sbox(0.05, 0.012, 0.16, 0.005, 3), M.black); sw.position.set(0.69, 0.635, -0.35); sw.rotation.z = 0.15; g.add(sw);
-      for (let i = 0; i < 2; i++) { const b = new T.Mesh(sbox(0.022, 0.008, 0.03, 0.003, 2), M.dashDark); b.position.set(0.688, 0.644, -0.39 + i * 0.07); b.rotation.z = 0.15; g.add(b); }
+      for (let i = 0; i < 3; i++) { const b = new T.Mesh(sbox(0.022, 0.008, 0.028, 0.003, 2), i === 2 ? M.bezel : M.dashDark); b.position.set(0.688, 0.644, -0.4 + i * 0.045); b.rotation.z = 0.15; g.add(b); }
       // pull grip
       const grip = new T.Mesh(sbox(0.03, 0.03, 0.2, 0.012, 4), M.dashDark); grip.position.set(0.70, 0.60, 0.05); g.add(grip);
       return g;
@@ -491,13 +690,20 @@
       add(new T.ConeGeometry(0.008, 0.016, 8), pouch.material, 0.012, -0.116, 0.006, ros);
     })();
 
-    // ---------- wipers lying at the base of the windshield ----------
+    // ---------- дворники: лежат внизу стекла, по клавише ходят ----------
+    K.wipers = [];
+    K.wsNormal = new T.Vector3(0, WS.tz - WS.bz, -(WS.ty - WS.by)).normalize();
     for (const o of [{ x: 0.52, l: 0.5 }, { x: -0.1, l: 0.52 }]) {
       const w = new T.Group(); w.position.set(o.x, 0.915, -1.325); w.rotation.set(0, 0, 0.06); cab.add(w);
-      add(new T.BoxGeometry(o.l, 0.012, 0.012), M.rubber, -o.l / 2, 0.012, 0, w);
-      add(new T.BoxGeometry(o.l * 0.9, 0.02, 0.006), M.rubber, -o.l / 2, 0.0, 0.004, w);
-      add(new T.CylinderGeometry(0.014, 0.014, 0.02, 10), M.rubber, 0, 0.005, 0, w);
+      add(new T.BoxGeometry(o.l * 0.62, 0.009, 0.014), M.rubber, -o.l * 0.31, 0.014, -0.012, w);                 // рычаг
+      add(new T.BoxGeometry(o.l * 0.5, 0.006, 0.01), M.black, -o.l * 0.72, 0.012, -0.008, w);
+      add(new T.BoxGeometry(o.l * 0.92, 0.016, 0.006), M.rubber, -o.l * 0.54, 0.0, 0.004, w);                    // щётка
+      add(new T.BoxGeometry(o.l * 0.9, 0.004, 0.009), M.satin, -o.l * 0.54, 0.008, 0.002, w);
+      add(new T.CylinderGeometry(0.014, 0.016, 0.022, 12), M.rubber, 0, 0.005, 0, w);
+      K.wipers.push({ g: w, q0: w.quaternion.clone() });
     }
+    const wq = new T.Quaternion();
+    K.setWipe = function (k) { for (const w of K.wipers) { wq.setFromAxisAngle(K.wsNormal, k * 1.42); w.g.quaternion.copy(wq).multiply(w.q0); } };
     // hood edge
     const hood = add(sbox(1.5, 0.1, 0.5, 0.045, 6), M.body, 0, 0.80, -1.62); hood.rotation.x = 0.2;
 
@@ -519,12 +725,12 @@
     beam(V(0.735, 1.4, 0.56), V(0.66, 0.5, 0.5), 0.045, 0.003, M.black, 0.001);
     // floor console with the automatic selector
     add(sbox(0.2, 0.3, 0.6, 0.04, 6), M.dashDark, 0, 0.2, -0.05);
-    const sel = new T.Group(); sel.position.set(0, 0.35, -0.2); cab.add(sel); K.selector = sel;
-    add(new T.CylinderGeometry(0.007, 0.007, 0.13, 8), M.chrome, 0, 0.065, 0, sel);
-    add(sbox(0.04, 0.05, 0.06, 0.018, 5), M.black, 0, 0.15, 0, sel);
-    add(plate(0.08, 0.2, 0.02, 0.004, 0.002), M.piano, 0, 0.351, -0.05).rotation.x = -Math.PI / 2;
+    add(plate(0.1, 0.16, 0.02, 0.004, 0.002), M.bezel, 0, 0.351, -0.12).rotation.x = -Math.PI / 2;     // ниша для мелочей
+    for (const cz of [0.06, 0.16]) { const cup = add(new T.CylinderGeometry(0.038, 0.034, 0.02, 20), M.rubber, 0, 0.346, cz - 0.02); cup.scale.y = 0.4; }
     // handbrake
-    const hb = add(sbox(0.035, 0.035, 0.26, 0.015, 4), M.black, 0.0, 0.39, 0.22); hb.rotation.x = 0.25;
+    const hbP = new T.Group(); hbP.position.set(0.06, 0.34, 0.34); cab.add(hbP); K.handbrake = hbP;
+    add(sbox(0.03, 0.03, 0.24, 0.013, 4), M.black, 0, 0.02, -0.12, hbP); add(sbox(0.034, 0.034, 0.09, 0.015, 4), M.leather, 0, 0.02, -0.2, hbP); add(new T.CylinderGeometry(0.008, 0.008, 0.012, 10), M.chrome, 0, 0.02, -0.249, hbP).rotation.x = Math.PI / 2;
+    hbP.rotation.x = 0.1;
 
     // ---------- driver's legs and torso ----------
     function limb(a, b, r1, r2, mat) {
@@ -555,45 +761,54 @@
   K.spAng = (t) => Math.PI * (0.86 + 1.0 * t);     // speedo sweep 180°: from lower left to right
   K.taAng = (t) => Math.PI * (0.75 + 1.5 * t);
   function drawCluster(g, w, h) {
-    g.fillStyle = '#060607'; g.fillRect(0, 0, w, h);
-    const gr = g.createRadialGradient(CL.sp.x, CL.sp.y, 20, CL.sp.x, CL.sp.y, 260); gr.addColorStop(0, '#131416'); gr.addColorStop(1, '#070708');
+    const F = 'Rubik, Arial';
+    g.fillStyle = '#050506'; g.fillRect(0, 0, w, h);
+    const gr = g.createRadialGradient(CL.sp.x, CL.sp.y, 20, CL.sp.x, CL.sp.y, 300); gr.addColorStop(0, '#15171a'); gr.addColorStop(1, '#060607');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    // speedometer 0..180
+    function ring(c, r, wd) {
+      const rg = g.createLinearGradient(c.x - r, c.y - r, c.x + r, c.y + r); rg.addColorStop(0, '#4a4d52'); rg.addColorStop(0.5, '#141517'); rg.addColorStop(1, '#2c2e31');
+      g.strokeStyle = rg; g.lineWidth = wd; g.beginPath(); g.arc(c.x, c.y, r, 0, 7); g.stroke();
+    }
+    // спидометр 0..180
+    ring(CL.sp, CL.sp.r + 46, 5);
+    const inner = g.createRadialGradient(CL.sp.x, CL.sp.y, 0, CL.sp.x, CL.sp.y, CL.sp.r - 30); inner.addColorStop(0, '#1b1d20'); inner.addColorStop(1, '#0a0b0c');
+    g.fillStyle = inner; g.beginPath(); g.arc(CL.sp.x, CL.sp.y, CL.sp.r - 30, 0, 7); g.fill();
     g.strokeStyle = '#f2f2ee'; g.fillStyle = '#f2f2ee'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let v = 0; v <= 180; v += 5) {
+    g.lineWidth = 2; g.beginPath(); g.arc(CL.sp.x, CL.sp.y, CL.sp.r, K.spAng(0), K.spAng(1)); g.stroke();
+    for (let v = 0; v <= 180; v += 2) {
       const a = K.spAng(v / 180), big = v % 20 === 0, mid = v % 10 === 0;
-      const r1 = CL.sp.r, r0 = r1 - (big ? 24 : mid ? 16 : 9);
-      g.lineWidth = big ? 5 : mid ? 3 : 1.6;
+      const r1 = CL.sp.r, r0 = r1 - (big ? 24 : mid ? 15 : 7);
+      g.lineWidth = big ? 5 : mid ? 3 : 1.2; g.strokeStyle = v % 10 ? '#8d8d88' : '#f2f2ee';
       g.beginPath(); g.moveTo(CL.sp.x + Math.cos(a) * r0, CL.sp.y + Math.sin(a) * r0); g.lineTo(CL.sp.x + Math.cos(a) * r1, CL.sp.y + Math.sin(a) * r1); g.stroke();
-      if (big) { g.font = '600 27px Arial'; g.fillText(String(v), CL.sp.x + Math.cos(a) * (r1 + 24), CL.sp.y + Math.sin(a) * (r1 + 22)); }
+      if (big) { g.font = '500 27px ' + F; g.fillText(String(v), CL.sp.x + Math.cos(a) * (r1 + 24), CL.sp.y + Math.sin(a) * (r1 + 22)); }
     }
-    g.font = '18px Arial'; g.fillStyle = '#c9c9c4'; g.fillText('km/h', CL.sp.x + 70, CL.sp.y + 62);
-    // odometer
-    g.fillStyle = '#0d120d'; g.fillRect(CL.sp.x - 58, CL.sp.y + 44, 100, 26); g.strokeStyle = '#2a2d2a'; g.lineWidth = 1; g.strokeRect(CL.sp.x - 58, CL.sp.y + 44, 100, 26);
-    g.fillStyle = '#9fb59a'; g.font = '20px "PT Mono", monospace'; g.fillText('287415', CL.sp.x - 8, CL.sp.y + 58);
-    // tachometer: light face
-    const tg = g.createRadialGradient(CL.ta.x - 20, CL.ta.y - 20, 10, CL.ta.x, CL.ta.y, CL.ta.r); tg.addColorStop(0, '#e9edf0'); tg.addColorStop(1, '#b9c1c8');
+    g.font = '500 17px ' + F; g.fillStyle = '#b9b9b4'; g.fillText('km/h', CL.sp.x, CL.sp.y - 62);
+    g.strokeStyle = '#2a2d2a'; g.lineWidth = 2; g.strokeRect(CL.sp.x - 60, CL.sp.y + 43, 104, 30);
+    // тахометр: светлая шкала
+    ring(CL.ta, CL.ta.r + 5, 6);
+    const tg = g.createRadialGradient(CL.ta.x - 24, CL.ta.y - 26, 8, CL.ta.x, CL.ta.y, CL.ta.r); tg.addColorStop(0, '#f1f4f6'); tg.addColorStop(0.7, '#cfd6dc'); tg.addColorStop(1, '#aab3bb');
     g.fillStyle = tg; g.beginPath(); g.arc(CL.ta.x, CL.ta.y, CL.ta.r, 0, 7); g.fill();
-    g.strokeStyle = '#8c949b'; g.lineWidth = 3; g.stroke();
-    for (let v = 0; v <= 7; v += 0.5) {
-      const a = K.taAng(v / 7), big = v % 1 === 0, r1 = CL.ta.r - 6, r0 = r1 - (big ? 14 : 8);
-      g.strokeStyle = v >= 6 ? '#c21f17' : '#15171a'; g.lineWidth = big ? 4 : 2;
+    g.strokeStyle = '#c21f17'; g.lineWidth = 5; g.beginPath(); g.arc(CL.ta.x, CL.ta.y, CL.ta.r - 8, K.taAng(6 / 7), K.taAng(1)); g.stroke();
+    for (let v = 0; v <= 7; v += 0.25) {
+      const a = K.taAng(v / 7), big = v % 1 === 0, half = v % 0.5 === 0, r1 = CL.ta.r - 6, r0 = r1 - (big ? 15 : half ? 9 : 5);
+      g.strokeStyle = v >= 6 ? '#c21f17' : '#15171a'; g.lineWidth = big ? 4 : half ? 2 : 1;
       g.beginPath(); g.moveTo(CL.ta.x + Math.cos(a) * r0, CL.ta.y + Math.sin(a) * r0); g.lineTo(CL.ta.x + Math.cos(a) * r1, CL.ta.y + Math.sin(a) * r1); g.stroke();
-      if (big) { g.fillStyle = v >= 6 ? '#c21f17' : '#15171a'; g.font = '600 21px Arial'; g.fillText(String(v), CL.ta.x + Math.cos(a) * (r1 - 30), CL.ta.y + Math.sin(a) * (r1 - 30)); }
+      if (big) { g.fillStyle = v >= 6 ? '#c21f17' : '#15171a'; g.font = '500 21px ' + F; g.fillText(String(v), CL.ta.x + Math.cos(a) * (r1 - 30), CL.ta.y + Math.sin(a) * (r1 - 30)); }
     }
-    g.fillStyle = '#3a4046'; g.font = '12px Arial'; g.fillText('x1000 r/min', CL.ta.x, CL.ta.y + 44);
-    // fuel + temperature arcs
-    function arc(c, a0, a1, lab0, lab1) {
-      g.strokeStyle = '#e9e9e4'; g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, c.r - 12, a0, a1); g.stroke();
-      for (let i = 0; i <= 4; i++) { const a = a0 + ((a1 - a0) * i) / 4; g.lineWidth = i % 2 ? 2 : 4; g.beginPath(); g.moveTo(c.x + Math.cos(a) * (c.r - 24), c.y + Math.sin(a) * (c.r - 24)); g.lineTo(c.x + Math.cos(a) * (c.r - 12), c.y + Math.sin(a) * (c.r - 12)); g.stroke(); }
-      g.fillStyle = '#e9e9e4'; g.font = '600 20px Arial';
-      g.fillText(lab0, c.x + Math.cos(a0) * (c.r + 4), c.y + Math.sin(a0) * (c.r + 4)); g.fillText(lab1, c.x + Math.cos(a1) * (c.r + 4), c.y + Math.sin(a1) * (c.r + 4));
+    g.fillStyle = '#3a4046'; g.font = '11px ' + F; g.fillText('x1000 r/min', CL.ta.x, CL.ta.y + 44);
+    // топливо и температура
+    function arc(c, a0, a1, lab0, lab1, red) {
+      g.strokeStyle = '#e9e9e4'; g.lineWidth = 3; g.beginPath(); g.arc(c.x, c.y, c.r - 12, Math.min(a0, a1), Math.max(a0, a1)); g.stroke();
+      g.strokeStyle = '#d6281e'; g.lineWidth = 6; g.beginPath(); g.arc(c.x, c.y, c.r - 12, red[0], red[1]); g.stroke();
+      g.strokeStyle = '#e9e9e4';
+      for (let i = 0; i <= 4; i++) { const a = a0 + ((a1 - a0) * i) / 4; g.lineWidth = i % 2 ? 2 : 4; g.beginPath(); g.moveTo(c.x + Math.cos(a) * (c.r - 25), c.y + Math.sin(a) * (c.r - 25)); g.lineTo(c.x + Math.cos(a) * (c.r - 12), c.y + Math.sin(a) * (c.r - 12)); g.stroke(); }
+      g.fillStyle = '#e9e9e4'; g.font = '500 20px ' + F;
+      g.fillText(lab0, c.x + Math.cos(a0) * (c.r + 5), c.y + Math.sin(a0) * (c.r + 5)); g.fillText(lab1, c.x + Math.cos(a1) * (c.r + 5), c.y + Math.sin(a1) * (c.r + 5));
     }
-    arc(CL.fu, Math.PI * 0.72, Math.PI * 1.28, 'E', 'F');
-    arc(CL.te, Math.PI * -0.28, Math.PI * 0.28, 'H', 'C');
-    // dim unlit warning icons
-    g.fillStyle = '#1c1d1f';
-    for (let i = 0; i < 6; i++) g.fillRect(292 + (i % 3) * 0 + 0, 0, 0, 0);
-    for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(286, 150 + i * 36, 9, 0, 7); g.fill(); }
+    arc(CL.fu, Math.PI * 0.72, Math.PI * 1.28, 'E', 'F', [Math.PI * 0.72, Math.PI * 0.8]);
+    arc(CL.te, Math.PI * 0.28, Math.PI * -0.28, 'C', 'H', [Math.PI * -0.28, Math.PI * -0.2]);
+    // значки: колонка и градусник
+    g.strokeStyle = '#b9b9b4'; g.lineWidth = 2; g.strokeRect(CL.fu.x - 4, CL.fu.y - 12, 14, 20); g.fillStyle = '#b9b9b4'; g.fillRect(CL.fu.x - 1, CL.fu.y - 9, 8, 6); g.beginPath(); g.moveTo(CL.fu.x + 10, CL.fu.y - 6); g.lineTo(CL.fu.x + 16, CL.fu.y - 2); g.lineTo(CL.fu.x + 16, CL.fu.y + 8); g.stroke();
+    g.beginPath(); g.moveTo(CL.te.x - 12, CL.te.y - 12); g.lineTo(CL.te.x - 12, CL.te.y + 4); g.stroke(); g.beginPath(); g.arc(CL.te.x - 12, CL.te.y + 7, 4, 0, 7); g.fill(); for (let i = 0; i < 3; i++) g.fillRect(CL.te.x - 12, CL.te.y - 11 + i * 5, 6, 2);
   }
 })();

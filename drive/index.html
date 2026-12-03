@@ -42,6 +42,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 #touch{position:fixed;inset:0;z-index:12;pointer-events:none}
 #touch>*{pointer-events:auto;position:absolute}
 .tb{width:56px;height:56px;border-radius:50%;background:rgba(10,13,17,.5);border:2px solid rgba(255,255,255,.28);color:#fff;font-family:var(--display);font-size:18px;display:grid;place-items:center;box-shadow:none;padding:0}
+.tb.sm{width:46px;height:46px;font-size:15px;align-self:center}
 .tb.on{background:rgba(255,178,58,.75);color:#111;border-color:var(--acc)}
 #tTop{right:max(10px,env(safe-area-inset-right,0px));top:max(10px,env(safe-area-inset-top,0px));display:flex;gap:8px}
 #tLeftTop{left:max(10px,env(safe-area-inset-left,0px));top:max(10px,env(safe-area-inset-top,0px));display:flex;gap:8px}
@@ -68,6 +69,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <div id="tLeftTop">
     <button class="tb" id="bMenu">≡</button>
     <button class="tb" id="bGear">D</button>
+    <button class="tb sm" id="bHb">Р</button>
+    <button class="tb sm" id="bLight">Ф</button>
+    <button class="tb sm" id="bWipe">Д</button>
   </div>
   <div id="tTop">
     <button class="tb" id="bL">◀</button>
@@ -82,9 +86,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 
 <div class="screen" id="menu">
   <div class="card">
-    <span class="ver">v0.3 · тест</span>
+    <span class="ver">v0.4 · тест</span>
     <h1>ЗА РУЛЁМ<small>ОТ ПЕРВОГО ЛИЦА</small></h1>
-    <p>Машина стоит в гараже носом к дому. Мотор заведётся, ворота откроются, выезжай задом на улицу и катайся по посёлку. Педаль газа нажимается постепенно, машина разгоняется и катится по инерции, автомат сам переключает передачи.</p>
+    <p>Машина стоит в гараже носом к дому. Мотор заведётся, ворота откроются, выезжай задом на улицу и катайся по посёлку. Педаль газа нажимается постепенно, автомат сам переключает передачи. На снегу машину может занести: тормози заранее, а руль при заносе крути в сторону заноса.</p>
     <div class="keys" id="keys">
       <span><b>W</b><b>S</b> газ и тормоз</span>
       <span><b>A</b><b>D</b> руль</span>
@@ -92,12 +96,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <span><b>Q</b><b>E</b> поворотники</span>
       <span><b>F</b> аварийка</span>
       <span><b>пробел</b> сигнал</span>
+      <span><b>Shift</b> ручник (держать)</span>
+      <span><b>L</b> фары &nbsp;<b>V</b> дворники</span>
+      <span><b>колёсико</b> приблизить взгляд</span>
       <span><b>R</b> передача D / R</span>
       <span><b>Z</b><b>C</b> глянуть влево, вправо</span>
       <span><b>X</b> взгляд прямо</span>
       <span><b>Esc</b> меню</span>
     </div>
     <div class="row"><label>Графика</label><div class="seg" id="segQ"><button data-q="2">Высокая</button><button data-q="1">Средняя</button><button data-q="0">Простая</button></div></div>
+    <div class="row"><label>Время</label><div class="seg" id="segT"><button data-t="day">День</button><button data-t="eve">Вечер</button></div></div>
     <div class="row"><label>Громкость</label><input type="range" id="vol" min="0" max="100" value="70"></div>
     <div class="btns"><button id="go">ПОЕХАЛИ</button><span class="note" id="loadNote"></span></div>
   </div>
@@ -108,5 +116,6 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script src="kist.js"></script>
 <script src="ruki.js"></script>
 <script src="mir.js"></script>
+<script src="post.js"></script>
 <script src="igra.js"></script>
 </body></html>
