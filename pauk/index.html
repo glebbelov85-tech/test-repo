@@ -57,6 +57,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 #hearts i{font-style:normal;color:rgba(255,255,255,.25)}
 #flies b{color:var(--acc);font-weight:400}
 #safe{color:var(--green);font-family:var(--display);margin-top:4px}
+#zone{color:rgba(255,255,255,.85);font-size:.85em;margin-top:2px}
+#wing{margin-top:6px;width:150px;font-size:.72em;letter-spacing:.12em;color:var(--acc)}
+#wing i{display:block;height:7px;margin-top:3px;border-radius:4px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.35);overflow:hidden}
+#wingBar{display:block;height:100%;width:100%;background:var(--acc);transition:width .2s}
+#wing.low{color:var(--red)}#wing.low #wingBar{background:var(--red)}
 #catMsg{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);font-family:var(--display);font-size:clamp(16px,2.4vw,24px);color:#ff7a5a;white-space:nowrap}
 #cross{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid rgba(255,255,255,.75);box-shadow:0 0 3px #000}
 #cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff;border-radius:50%}
@@ -79,6 +84,15 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 #bPull{right:calc(max(18px,env(safe-area-inset-right,0px)) + 100px);bottom:calc(40px + env(safe-area-inset-bottom,0px));width:88px;height:88px;background:rgba(150,95,20,.6)}
 #bJump{right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px))}
 #bRun{left:calc(max(22px,env(safe-area-inset-left,0px)) + 160px);bottom:calc(30px + env(safe-area-inset-bottom,0px));width:60px;height:60px}
+#bFly{right:calc(max(18px,env(safe-area-inset-right,0px)) + 100px);bottom:calc(140px + env(safe-area-inset-bottom,0px));width:80px;height:80px;background:rgba(120,70,20,.7);font-size:12px}
+#stR{left:auto;right:max(22px,env(safe-area-inset-right,0px));display:none}
+#touch.fly #stR{display:block}
+#touch.fly #bJump{display:none}
+#touch.fly #bZip{bottom:calc(186px + env(safe-area-inset-bottom,0px));width:74px;height:74px}
+#touch.fly #bPull{right:calc(max(18px,env(safe-area-inset-right,0px)) + 86px);bottom:calc(186px + env(safe-area-inset-bottom,0px));width:74px;height:74px}
+#touch.fly #bFly{right:calc(max(18px,env(safe-area-inset-right,0px)) + 176px);bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+.stick span{position:absolute;left:0;right:0;top:-20px;text-align:center;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:rgba(255,255,255,.75);display:none}
+#touch.fly .stick span{display:block}
 #bPause{right:max(14px,env(safe-area-inset-right,0px));top:calc(88px + env(safe-area-inset-top,0px));width:50px;height:50px;border-radius:10px;font-size:16px}
 #load{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:31;font-family:var(--mono);font-size:13px;color:var(--muted)}
 </style>
@@ -88,17 +102,19 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div id="hurt"></div>
 
 <div id="hud" hidden>
-  <div id="hTL"><div id="hearts"></div><div id="flies"></div><div id="safe" hidden>БЕЗОПАСНО</div></div>
+  <div id="hTL"><div id="hearts"></div><div id="flies"></div><div id="zone"></div><div id="wing" hidden>КРЫЛЬЯ<i><b id="wingBar"></b></i></div><div id="safe" hidden>БЕЗОПАСНО</div></div>
   <div id="hTR"><span id="htime">00:00</span><br><span id="hheld"></span></div>
   <div id="catMsg"></div>
   <div id="cross"></div><div id="aimTip"></div>
-  <div id="hint">Мышь — смотреть · ЛКМ / Q притянуться · ПКМ / E притянуть вещь · Пробел прыжок · Shift бег · Esc пауза</div>
+  <div id="hint">Мышь — смотреть · ЛКМ / Q притянуться · ПКМ / E притянуть вещь · Пробел прыжок · F взлететь · Shift бег · Esc пауза</div>
 </div>
 <div id="toast"></div>
 
 <div id="touch" hidden>
   <div id="lookPad"></div>
-  <div class="stick" id="stL"><i></i></div>
+  <div class="stick" id="stL"><span>ВВЕРХ · ПОВОРОТ</span><i></i></div>
+  <div class="stick" id="stR"><span>ВПЕРЁД · ВБОК</span><i></i></div>
+  <button class="tb" id="bFly">ВЗЛЁТ</button>
   <button class="tb" id="bRun">БЕГ</button>
   <button class="tb" id="bZip">ПРИТЯ-<br>НУТЬСЯ</button>
   <button class="tb" id="bPull">ПРИТЯ-<br>НУТЬ</button>
@@ -109,10 +125,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <!-- Main menu -->
 <div class="screen" id="sMenu">
   <div class="card">
-    <h1>Паук<small>КОМНАТА · КОТ · ПАУТИНА</small></h1>
+    <h1>Паук<small>ДОМ · КОТ · ПАУТИНА · КРЫЛЬЯ</small></h1>
     <span class="ver"></span>
     <div class="web"></div>
-    <p>Ты маленький паук в настоящей детской комнате 4,7 на 4,1 метра. Бегай по полу, стенам и потолку, лови мух паутиной. По комнате ходит кот, и он охотится на тебя. Ковёр с конструктором — безопасная зона: туда кот не идёт. А если приглядеться к рюкзаку на стуле у окна, можно найти секретную зону.</p>
+    <p>Ты маленький паук в настоящей детской комнате. Бегай по полу, стенам и потолку, лови мух паутиной. Новое: паук умеет раскрывать крылья и летать, как майский жук, а дверь из детской открыта — за ней весь дом: коридор, спальня, гостиная, кухня и прихожая. В детской ходит кот, и он охотится на тебя. Ковёр с конструктором — безопасная зона. А в рюкзаке на стуле у окна спрятана секретная зона.</p>
     <span class="secretBadge" id="secretBadge" hidden>★ Секретная зона найдена: золотой паук открыт</span>
     <div class="tasks" id="taskList"></div>
     <div class="btns">
@@ -149,7 +165,13 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <div><b>ПКМ</b> или <b>E</b>притянуть вещь или муху; ещё раз — бросить вещь</div>
       <div><b>R</b>вернуться на ковёр</div><div><b>Esc</b>пауза</div>
     </div>
-    <p><b>Телефон:</b> левый круг — ходить, правая половина экрана — смотреть. Синяя кнопка — притянуться, оранжевая — притянуть вещь. Паутина по коту склеивает ему лапы на пару секунд, а брошенная вещь пугает или отвлекает его.</p>
+    <p><b>Полёт, как у дрона в «Мухе».</b> Взлететь: <b>F</b> или пробел дважды (прыжок и ещё раз в воздухе). Сложить крылья: <b>F</b> или пробел. Чтобы сесть на стену или потолок, подлети и продолжай давить в неё.</p>
+    <div class="keys">
+      <div><b>W S</b>вверх и вниз</div><div><b>A D</b>поворот влево и вправо</div>
+      <div><b>↑ ↓</b>вперёд и назад</div><div><b>← →</b>боком влево и вправо</div>
+      <div><b>Shift</b>лететь быстрее</div><div><b>Мышь</b>тоже поворачивает и наклоняет взгляд</div>
+    </div>
+    <p><b>Телефон:</b> левый круг — ходить, правая половина экрана — смотреть. Синяя кнопка — притянуться, оранжевая — притянуть вещь. Кнопка ВЗЛЁТ раскрывает крылья: тогда левый круг — вверх-вниз и поворот, справа появляется второй круг — вперёд и вбок, как на пульте дрона. Пульт (геймпад) в полёте работает так же, взлёт на кнопке Y. Паутина по коту склеивает ему лапы на пару секунд, а брошенная вещь пугает или отвлекает его.</p>
     <div class="btns"><button id="helpBack">Понятно</button></div>
   </div>
 </div>
@@ -173,9 +195,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div class="btns"><button id="rAgain">Ещё раз</button><button class="ghost" id="rMenu">В меню</button></div>
   </div>
 </div>
-<div id="load">Загрузка комнаты…</div>
+<div id="load">Загрузка дома…</div>
 
 <script src="three.min.js"></script>
-<script src="tex/bake.js?v=0.2"></script>
-<script src="igra.js?v=0.2"></script>
+<script src="tex/bake.js?v=0.3"></script>
+<script src="igra.js?v=0.3"></script>
 </body></html>

@@ -6,7 +6,7 @@
 // real-time shadow-mapped light, reflections come from a box-projected cube map of the room.
 'use strict';
 const $=id=>document.getElementById(id);
-const VERSION='0.2 от 30.11.2026'; // bump on every release so testers can tell builds apart
+const VERSION='0.3 от 04.12.2026'; // bump on every release so testers can tell builds apart
 const VTAG=VERSION.split(' ')[0];
 document.querySelectorAll('.ver').forEach(e=>e.textContent='Версия '+VERSION);
 document.title='Паук · '+VTAG;
@@ -25,7 +25,7 @@ const BAKING=URLP.has('bake');           // tools/bake opens the page with ?bake
 /* ---------- Saved settings ---------- */
 const KEY='pauk.v1';
 const COARSE=matchMedia('(pointer:coarse)').matches;
-const DEF={cat:'2',skin:'black',sens:1,camd:0.3,q:'1',snd:'1',best:null,secret:false,qAuto:true};
+const DEF={cat:'2',skin:'black',sens:1,camd:0.3,q:'1',snd:'1',best:null,bestH:null,secret:false,qAuto:true};
 let S=Object.assign({},DEF);
 let FIRST=true;try{const sv=JSON.parse(localStorage.getItem(KEY)||'{}');FIRST=sv.q==null;Object.assign(S,sv);}catch(e){}
 if(FIRST)S.q=COARSE?'1':'2';   // first start: high on a computer, medium on a phone; then the game lowers it by itself if it is slow
@@ -259,7 +259,7 @@ function addS(geo,mat,x,y,z,o){o=o||{};
   if(!g.attributes.normal)g.computeVertexNormals();
   g.computeBoundingBox();const bb=g.boundingBox,dg=Math.hypot(bb.max.x-bb.min.x,bb.max.y-bb.min.y,bb.max.z-bb.min.z);
   const lm=o.lm!=null?o.lm:(!o.noLM&&dg>=0.12&&mat.isMeshStandardMaterial&&!mat.transparent);
-  const e={g,m,mat,lm,cast:!o.noCast,recv:o.recv!==false,lmK:o.lmK||1,tile:o.tile!=null?o.tile:(mat.userData.tile||0),uvRot:!!o.uvRot,uvOff:o.uvOff||null,noBake:!!o.noBake};
+  const e={g,m,mat,lm,cast:!o.noCast,recv:o.recv!==false,lmK:o.lmK||1,tile:o.tile!=null?o.tile:(mat.userData.tile||0),uvRot:!!o.uvRot,uvOff:o.uvOff||null,noBake:!!o.noBake,zone:o.zone||''};
   STAT.push(e);return e;}
 function boxV(x0,x1,y0,y1,z0,z1,mat,o){o=o||{};const r=o.r!=null?o.r:0.003;
   return addS(rboxGeo(Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0),r),mat,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,o);}
@@ -334,7 +334,7 @@ function finalizeStatic(){
       n.set(N[i*3],N[i*3+1],N[i*3+2]).applyMatrix3(nm).normalize();wn[i*3]=n.x;wn[i*3+1]=n.y;wn[i*3+2]=n.z;}
     e.wp=wp;e.wn=wn;e.uv=uv;
     const mat=e.lm?e.mat:DY(e.mat);
-    const key=mat.uuid+(e.cast?'c':'n')+(e.recv?'r':'x');
+    const key=mat.uuid+(e.cast?'c':'n')+(e.recv?'r':'x')+e.zone;   // one mesh per material and room: rooms out of view are culled
     let gp=groups.get(key);if(!gp){gp={mat,cast:e.cast,recv:e.recv,lm:e.lm,list:[],n:0};groups.set(key,gp);}
     gp.list.push(e);gp.n+=cnt;}
   let tris=0;
@@ -343,7 +343,7 @@ function finalizeStatic(){
     for(const e of gp.list){p.set(e.wp,o*3);nn.set(e.wn,o*3);u.set(e.uv,o*2);if(u2)u2.set(e.uv2,o*2);o+=e.wp.length/3;}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('normal',new THREE.BufferAttribute(nn,3));g.setAttribute('uv',new THREE.BufferAttribute(u,2));
     if(u2)g.setAttribute('uv2',new THREE.BufferAttribute(u2,2));
-    const mesh=new THREE.Mesh(g,gp.mat);mesh.castShadow=gp.cast&&SHADOWS;mesh.receiveShadow=gp.recv&&SHADOWS;mesh.matrixAutoUpdate=false;world.add(mesh);gp.mesh=mesh;tris+=gp.n/3;
+    const mesh=new THREE.Mesh(g,gp.mat);mesh.castShadow=gp.cast&&SHADOWS;mesh.receiveShadow=gp.recv&&SHADOWS;mesh.matrixAutoUpdate=false;g.computeBoundingSphere();world.add(mesh);gp.mesh=mesh;tris+=gp.n/3;
     if(gp.lm)gp.mat.userData.wantLM=true;}
   LM.groups=groups.size;LM.tris=tris;
   if(BAKING)LM.charts=charts;else for(const e of STAT){e.g=null;e.wp=e.wn=e.uv=e.uv2=null;}
@@ -459,7 +459,9 @@ const FOOT=[];   // floor rectangles the cat cannot walk through
 const PLAT=[];   // tops the cat can jump onto: {x0,x1,z0,z1,y,name}
 function foot(x0,x1,z0,z1){FOOT.push({x0,x1,z0,z1});}
 function plat(name,x0,x1,z0,z1,y){PLAT.push({name,x0,x1,z0,z1,y});}
-function lmOutside(v){return v.x<-0.02||v.x>W+0.02||v.y<-0.02||v.y>H+0.02||v.z>D+0.02||v.z<-0.262;}
+function lmOutside(v){if(v.x<-0.305||v.z>D+0.305)return false;                                  // the rest of the house (2c_house): built from inward-facing pieces
+  if(v.x<0&&v.x>-0.3&&v.z>3.1&&v.z<3.9&&v.y<2.06)return false;                                  // the open doorway
+  return v.x<-0.02||v.x>W+0.02||v.y<-0.02||v.y>H+0.02||v.z>D+0.02||v.z<-0.262;}
 
 /* geometry helpers for the room */
 function cyl(x,y,z,r,h,mat,o){o=o||{};return addS(new THREE.CylinderGeometry(o.rt!=null?o.rt:r,r,h,o.seg||16,1),mat,x,y,z,o);}
@@ -540,15 +542,8 @@ function buildRoom(){
   box(-T,W+T,0,H,D,D+T,M.paint,R0);plane(W,H,M.graffiti,W/2,H/2,D-0.003,Math.PI,0,{lm:true});
   const DZ0=3.1,DZ1=3.9,DH=2.05;
   box(-T,0,0,H,-T,DZ0,M.paint,R0);box(-T,0,0,H,DZ1,D+T,M.paint,R0);box(-T,0,DH,H,DZ0,DZ1,M.paint,R0);
-  // door: leaf with two sunk panels, casing, lever handle, hinges
-  box(-0.06,-0.02,0,DH,DZ0,DZ1,M.door,{r:0.002,uvRot:true});
-  for(const [y0,y1] of [[0.18,0.95],[1.08,1.9]]){const z0=DZ0+0.13,z1=DZ1-0.13,t=0.035;
-    deco(-0.021,-0.012,y0,y0+t,z0,z1,M.door,{r:0.004,uvRot:true});deco(-0.021,-0.012,y1-t,y1,z0,z1,M.door,{r:0.004,uvRot:true});
-    deco(-0.021,-0.012,y0,y1,z0,z0+t,M.door,{r:0.004,uvRot:true});deco(-0.021,-0.012,y0,y1,z1-t,z1,M.door,{r:0.004,uvRot:true});}
+  // door: it stands open into the corridor (the leaf is built in 2c_house); here only the casing on the room side
   deco(-0.02,0.012,0,DH+0.07,DZ0-0.075,DZ0,M.door,{r:0.005,uvRot:true});deco(-0.02,0.012,0,DH+0.07,DZ1,DZ1+0.075,M.door,{r:0.005,uvRot:true});deco(-0.02,0.012,DH,DH+0.075,DZ0-0.075,DZ1+0.075,M.door,{r:0.005});
-  cyl(-0.012,1.0,DZ0+0.1,0.024,0.012,M.metal,{rz:PI2,noLM:true});tube(V3(-0.006,1.0,DZ0+0.1),V3(0.035,1.0,DZ0+0.1),0.008,M.metal,{noLM:true});tube(V3(0.035,1.0,DZ0+0.092),V3(0.035,1.0,DZ0+0.21),0.008,M.metal,{noLM:true});
-  solid(-0.02,0.045,0.985,1.015,DZ0+0.08,DZ0+0.215);
-  for(const y of [0.25,1.75])cyl(-0.012,y,DZ1-0.01,0.007,0.09,M.metal,{noLM:true});
   // wallpaper strip with clouds between the window wall and the map, the world map
   plane(1.0,H,M.clouds,0.003,H/2,0.5,PI2,0,{lm:true,noCast:true});
   plane(1.6,0.92,M.mir,0.006,1.42,1.95,PI2,0,{lm:true});deco(0,0.012,1.875,1.89,1.14,2.76,M.frame,{r:0.003,noLM:true});
@@ -762,6 +757,12 @@ const LIGHT={
   led:{x0:1.8,x1:2.32,y:1.212,z0:0.2,z1:0.26,col:[32,27,20]},         // LED strip under the desk shelf (shines down)
   blindY:1.95,                                                         // roller blinds cover the top of the windows
 };
+// every light the baker knows: rectangles {p corner, u, v edges, n = the way the light goes, sky | col, g samples, zone x0,x1,z0,z1}.
+// The rest of the house adds its windows and lamps in 2c_house.
+LIGHT.em=[];
+for(const w of WIN)LIGHT.em.push({p:[w.x0,w.y0,-0.3],u:[w.x1-w.x0,0,0],v:[0,w.y1-w.y0,0],n:[0,0,1],sky:1,g:7,zone:[-4.0,W+0.4,-0.4,D+0.4]});
+LIGHT.em.push({p:[LIGHT.led.x0,LIGHT.led.y,LIGHT.led.z0],u:[LIGHT.led.x1-LIGHT.led.x0,0,0],v:[0,0,LIGHT.led.z1-LIGHT.led.z0],n:[0,-1,0],col:LIGHT.led.col,g:[6,1],eps:0.004,zone:[-0.4,W+0.4,-0.4,D+0.4]});
+LIGHT.sunBox=[-0.3,W+0.3,-0.3,D+0.3];   // the sun only reaches the children's room (the real-time shadow map covers just its windows)
 const sun=new THREE.DirectionalLight(new THREE.Color(LIGHT.sunCol[0],LIGHT.sunCol[1],LIGHT.sunCol[2]),LIGHT.sunI);
 (function setupSun(){
   const c=V3(W/2,H/2,D/2);sun.position.copy(c).addScaledVector(LIGHT.sunDir,7);sun.target.position.copy(c);scene.add(sun);scene.add(sun.target);
@@ -799,19 +800,24 @@ function loadBaked(){
   PKU.pkSpecRef.value=B.avg||0.35;
 }
 /* reflections: one HDR cube map of the room, blurred into a PMREM, box-projected in the shader */
-let envRT=null;
+const ENV=[];let envCur=null;
+function setEnv(e){if(!e||e===envCur)return;envCur=e;scene.environment=e.tex;const z=e.z,k=z.id==='det';
+  PKU.pkEnvMin.value.set(z.x0,0,k?-0.25:z.z0);PKU.pkEnvMax.value.set(z.x1,H,z.z1);PKU.pkEnvPos.value.copy(e.pos);}
+function updEnv(p){const z=zoneAt(p.x,p.z,0);if(z&&(!envCur||envCur.z!==z)){const e=ENV.find(q=>q.z===z);if(e)setEnv(e);}}
 function captureEnv(hide){
   const size=Q>0?256:128;
   const rt=new THREE.WebGLCubeRenderTarget(size,{format:THREE.RGBAFormat,type:HDR_OK?THREE.HalfFloatType:THREE.UnsignedByteType,encoding:HDR_OK?THREE.LinearEncoding:THREE.sRGBEncoding,generateMipmaps:false,minFilter:THREE.LinearFilter});
-  const cc=new THREE.CubeCamera(0.05,20,rt);cc.position.set(W/2,1.25,D/2);
+  const cc=new THREE.CubeCamera(0.05,24,rt);
   const vis=hide.map(o=>o.visible);hide.forEach(o=>o.visible=false);
   const tm=renderer.toneMapping;renderer.toneMapping=THREE.NoToneMapping;
   if(SHADOWS)renderer.shadowMap.needsUpdate=true;
-  cc.update(renderer,scene);
+  const pm=new THREE.PMREMGenerator(renderer);
+  for(const z of ZONES){   // one probe per room; the shader box-projects it onto that room's walls
+    cc.position.set((z.x0+z.x1)/2,1.25,(z.z0+z.z1)/2);cc.update(renderer,scene);
+    ENV.push({z,tex:pm.fromCubemap(rt.texture).texture,pos:cc.position.clone()});}
+  pm.dispose();rt.dispose();
   renderer.toneMapping=tm;hide.forEach((o,i)=>o.visible=vis[i]);
-  const pm=new THREE.PMREMGenerator(renderer);const env=pm.fromCubemap(rt.texture);pm.dispose();rt.dispose();
-  if(envRT)envRT.dispose();envRT=env;scene.environment=env.texture;
-  PKU.pkEnvMin.value.set(0,0,-0.25);PKU.pkEnvMax.value.set(W,H,D);PKU.pkEnvPos.value.copy(cc.position);
+  envCur=null;setEnv(ENV[0]);
   renderer.setRenderTarget(null);
 }
 /* hero shadow: a small, sharp shadow map that follows the spider, so its legs draw real shadows in the sun */
@@ -863,6 +869,640 @@ function buildDust(){const n=Q>1?1400:Q>0?800:260;const g=new THREE.BufferGeomet
         vA=(0.014+s*1.6*tw)*min(1.0,sz*sz)*smoothstep(0.03,0.12,d)*(1.0-smoothstep(2.5,5.0,d)*0.7);}`,
     fragmentShader:`uniform vec3 uCol;varying float vA;void main(){vec2 q=gl_PointCoord-0.5;float r=dot(q,q)*4.0;if(r>1.0)discard;gl_FragColor=vec4(uCol*vA*(1.0-r)*(1.0-r)*2.2,1.0);}`});
   dust=new THREE.Points(g,m);dust.frustumCulled=false;scene.add(dust);}
+/* ---------- The rest of the house: bedroom, corridor, living room, kitchen, front hall ----------
+   Ported from «Муха» (muha/igra.js, v1.3). The rooms there were laid out in real metres from Alexandr's photos and
+   three 360° panoramas; here the same code builds them as static, lightmapped geometry next to the children's room.
+   Inside buildHouse() everything is written in the «Муха» frame (bedroom window wall = z 0); HOX/HOZ move it so that
+   the corridor's east wall is the outer face of the children's room west wall and the door (z 3.1..3.9) opens into it.
+   The helpers add/box/solid/wall/slab below shadow the global ones on purpose, so the room code stays close to the original. */
+const HOX=-4.9,HOZ=-3.2;
+const PAUK_M=M,gSolid=solid;
+// rooms in game coordinates: used for culling groups, reflection probes, the light volume and the «where am I» label
+const ZONES=[
+  {id:'det',name:'Детская',x0:0,x1:W,z0:0,z1:D},
+  {id:'cor',name:'Коридор',x0:1.0+HOX,x1:4.6+HOX,z0:4.15+HOZ,z1:7.6+HOZ},
+  {id:'bed',name:'Спальня',x0:0+HOX,x1:3.0+HOX,z0:0+HOZ,z1:4.0+HOZ},
+  {id:'liv',name:'Гостиная',x0:1.66+HOX,x1:8.8+HOX,z0:7.75+HOZ,z1:13.1+HOZ},
+  {id:'kit',name:'Кухня',x0:-2.4+HOX,x1:1.51+HOX,z0:7.75+HOZ,z1:11.2+HOZ},
+  {id:'hal',name:'Прихожая',x0:-2.65+HOX,x1:1.51+HOX,z0:11.35+HOZ,z1:13.45+HOZ},
+];
+const HB={x0:-2.65+HOX-0.35,x1:W+0.3,z0:HOZ-0.5,z1:13.45+HOZ+0.45};   // outer bounds of the whole house
+function zoneAt(x,z,m){m=m||0;for(const r of ZONES)if(x>=r.x0-m&&x<=r.x1+m&&z>=r.z0-m&&z<=r.z1+m)return r;return null;}
+function zoneNear(x,z){let b=null,bd=1e9;for(const r of ZONES){const dx=Math.max(r.x0-x,0,x-r.x1),dz=Math.max(r.z0-z,0,z-r.z1),d=dx*dx+dz*dz;if(d<bd){bd=d;b=r;}}return b;}
+const HOUSE={tv:null,drawTV:null,tvT:0};
+function buildHouse(){
+  const RW=3.0,RD=4.0,RH=H,LK=0.3;
+  const XYZ=new THREE.Euler(),_q0=new THREE.Quaternion(),_p0=new THREE.Vector3();
+  const solid=(x0,x1,y0,y1,z0,z1)=>gSolid(x0+HOX,x1+HOX,y0,y1,z0+HOZ,z1+HOZ,'house');
+  // grp: a rotated holder for a few parts (the original used THREE.Group)
+  const grp=(x,y,z,rx,ry)=>({p:V3(x,y,z),q:new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,ry||0,0))});
+  const add=(geo,mat,x,y,z,o)=>{o=o||{};
+    const q=new THREE.Quaternion().setFromEuler(XYZ.set(o.rx||0,o.ry||0,o.rz||0,'XYZ'));const p=V3(x,y,z);
+    if(o.par){p.applyQuaternion(o.par.q).add(o.par.p);q.premultiply(o.par.q);}
+    const zn=zoneNear(p.x+HOX,p.z+HOZ);
+    const e=addS(geo,mat,p.x+HOX,p.y,p.z+HOZ,{q,noCast:o.noCast,lmK:o.lmK||LK,noLM:o.noLM,lm:o.lm,noBake:!!(o.noBake||mat.transparent),zone:o.zone||(zn?zn.id:'')});
+    return {e,scale:{set:(sx,sy,sz)=>{e.m.scale(V3(sx,sy,sz));}},turnX:(a)=>{e.m.multiply(new THREE.Matrix4().makeRotationX(a));},turnZ:(a)=>{e.m.multiply(new THREE.Matrix4().makeRotationZ(a));}};};
+  const box=(x0,x1,y0,y1,z0,z1,mat,o)=>{o=o||{};const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),dz=Math.abs(z1-z0),mn=Math.min(dx,dy,dz);
+    const r=o.r!=null?o.r:(mn>0.05?0.004:mn>0.014?0.002:0);
+    const m=add(rboxGeo(dx,dy,dz,r),mat,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,o);if(o.solid!==false)solid(Math.min(x0,x1),Math.max(x0,x1),Math.min(y0,y1),Math.max(y0,y1),Math.min(z0,z1),Math.max(z0,z1));return m;};
+  // light sources for the baker (see LIGHT.em): windows show the sky, lamps have a colour
+  const emit=(o)=>{o.p=[o.p[0]+HOX,o.p[1],o.p[2]+HOZ];if(o.zone)o.zone=[o.zone[0]+HOX,o.zone[1]+HOX,o.zone[2]+HOZ,o.zone[3]+HOZ];LIGHT.em.push(o);};
+  const hNoise=(g,w,h,base,n,a)=>{g.fillStyle=base;g.fillRect(0,0,w,h);for(let i=0;i<n;i++){const v=Math.random()*255|0;g.fillStyle=`rgba(${v},${v},${v},${Math.random()*a})`;const s=1+Math.random()*3;g.fillRect(Math.random()*w,Math.random()*h,s,s);}};
+  const noiseFill=hNoise;
+  const glassM=std({color:0xe8f4ff,roughness:.03,metalness:0,transparent:true,opacity:.12,depthWrite:false,envMapIntensity:1.6});
+  /* ---- textures ---- */
+function plankTex(pal,rep){return canvasTex(1024,1024,(g,w,h)=>{const pw=w/6;
+  for(let i=0;i<6;i++){const off=((i*397)%5)/5*h;
+    for(let k=-1;k<1;k++){const y0=off+k*h;
+      g.fillStyle=pal[(i*3+k+5)%pal.length];g.fillRect(i*pw,y0,pw,h);
+      for(let s=0;s<34;s++){g.strokeStyle=`rgba(50,25,8,${Math.random()*.13})`;g.lineWidth=1+Math.random()*2.5;g.beginPath();let x=i*pw+Math.random()*pw;g.moveTo(x,y0);
+        for(let y=y0;y<=y0+h;y+=32){x+=(Math.random()-.5)*5;g.lineTo(clamp(x,i*pw,i*pw+pw),y);}g.stroke();}
+      g.fillStyle='rgba(25,12,4,.55)';g.fillRect(i*pw,y0+h-3,pw,3);}
+    g.fillStyle='rgba(25,12,4,.5)';g.fillRect(i*pw,0,2,h);}
+},rep);}
+const texFloor=plankTex(['#b9814a','#a8723f','#c08a52','#ad7742','#b47c46'],[RW/1.2,RD/1.2]);
+const texFloorHall=plankTex(['#9a9a96','#a4a4a0','#8f908c','#a9a8a3','#959591'],[3.6/1.2,3.45/1.2]);
+const texOboi=photo('h_oboi',[1/1.3,1/1.22]);
+const texFleece=canvasTex(256,256,(g,w,h)=>noiseFill(g,w,h,'#5c5d60',6000,.14),[6,6]);
+const texWood=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#8c5a32';g.fillRect(0,0,w,h);
+  for(let s=0;s<60;s++){g.strokeStyle=`rgba(60,30,10,${Math.random()*.25})`;g.lineWidth=1+Math.random()*2;g.beginPath();let y=Math.random()*h;g.moveTo(0,y);for(let x=0;x<=w;x+=16){y+=(Math.random()-.5)*3;g.lineTo(x,y);}g.stroke();}},[2,2]);
+const texBeige=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#dcd3c4';g.fillRect(0,0,w,h);
+  for(let s=0;s<50;s++){g.strokeStyle=`rgba(150,130,100,${Math.random()*.15})`;g.lineWidth=1;g.beginPath();let x=Math.random()*w;g.moveTo(x,0);for(let y=0;y<=h;y+=16){x+=(Math.random()-.5)*2;g.lineTo(x,y);}g.stroke();}});
+const tvCan=document.createElement('canvas');tvCan.width=256;tvCan.height=160;const tvG=tvCan.getContext('2d');
+const texTV=new THREE.CanvasTexture(tvCan);texTV.encoding=THREE.sRGBEncoding;
+function drawTV(t){const g=tvG,w=256,h=160;
+  const sky=g.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#3aa0ff');sky.addColorStop(1,'#bfe6ff');g.fillStyle=sky;g.fillRect(0,0,w,h);
+  g.fillStyle='#ffd84a';g.beginPath();g.arc(200,34,18,0,7);g.fill();
+  g.fillStyle='#fff';for(let i=0;i<3;i++){const x=((t*12+i*110)%(w+80))-40;g.beginPath();g.arc(x,30+i*12,12,0,7);g.arc(x+14,26+i*12,15,0,7);g.arc(x+30,30+i*12,11,0,7);g.fill();}
+  g.fillStyle='#45b84a';g.beginPath();g.moveTo(0,h);for(let x=0;x<=w;x+=8)g.lineTo(x,112+Math.sin(x/30)*10);g.lineTo(w,h);g.fill();
+  g.fillStyle='#2f8e3a';g.beginPath();g.moveTo(0,h);for(let x=0;x<=w;x+=8)g.lineTo(x,130+Math.sin(x/22+2)*8);g.lineTo(w,h);g.fill();
+  const bx=40+((t*50)%180),by=118-Math.abs(Math.sin(t*4))*40;g.fillStyle='#ff4a6a';g.beginPath();g.arc(bx,by,10,0,7);g.fill();
+  g.fillStyle='#fff';g.beginPath();g.arc(bx+3,by-3,3,0,7);g.fill();
+  texTV.needsUpdate=true;}
+drawTV(0);HOUSE.drawTV=drawTV;
+const texLapScreen=canvasTex(256,170,(g,w,h)=>{g.fillStyle='#0d1420';g.fillRect(0,0,w,h);g.fillStyle='#16233a';g.fillRect(0,0,w,12);
+  const cols=['#7cc6ff','#e0e6ee','#ffcf6a','#8fe39a','#c69cff'];
+  for(let y=20;y<h-6;y+=7){let x=8+(Math.random()*3|0)*10;while(x<w-20&&Math.random()<.85){const l=8+Math.random()*40;g.fillStyle=cols[Math.random()*cols.length|0];g.globalAlpha=.8;g.fillRect(x,y,l,3);x+=l+5;}}g.globalAlpha=1;});
+const texKeys=canvasTex(256,128,(g,w,h)=>{g.fillStyle='#1b1d22';g.fillRect(0,0,w,h);
+  for(let r=0;r<5;r++)for(let c=0;c<14;c++){g.fillStyle='#0c0d10';g.fillRect(8+c*17.5,8+r*16,15,13);g.fillStyle='rgba(60,200,255,.85)';g.fillRect(12+c*17.5,12+r*16,6,2);}
+  g.fillStyle='#24272d';g.fillRect(90,92,76,30);});
+const texSynth=canvasTex(512,128,(g,w,h)=>{g.fillStyle='#16171a';g.fillRect(0,0,w,h);g.fillStyle='#f4f4f0';for(let i=0;i<24;i++)g.fillRect(14+i*20.3,50,18,72);
+  g.fillStyle='#000';for(let i=0;i<23;i++)if([0,1,3,4,5].includes(i%7))g.fillRect(14+i*20.3+13,50,11,44);
+  g.fillStyle='#e03030';g.fillRect(20,14,10,10);g.fillStyle='#3a8fe0';g.fillRect(40,14,10,10);g.fillStyle='#59606a';for(let i=0;i<10;i++)g.fillRect(180+i*28,16,18,8);});
+const texPlaid=canvasTex(128,128,(g,w,h)=>{g.fillStyle='#f0f0ee';g.fillRect(0,0,w,h);g.fillStyle='rgba(0,0,0,.55)';for(let i=0;i<8;i+=2){g.fillRect(i*16,0,16,h);g.fillRect(0,i*16,w,16);}},[3,3]);
+
+  const M={
+  oboi:std({map:texOboi,roughness:.85}),
+  floor:std({map:texFloor,roughness:.45,metalness:0}),
+  hallFloor:std({map:texFloorHall,roughness:.5}),
+  hallWallF:std({tile:0.6,color:0xe6e3dc,roughness:.9,normalMap:NM('paint_n'),normalScale:ns(.3),detail:[2,9,.07,0]}),
+  white:std({tile:0.5,color:0xefeeea,roughness:.45,normalMap:NM('paint_n'),normalScale:ns(.05),detail:[2,7,.035,.25]}),
+  pvc:std({color:0xf3f3f1,roughness:.3}),
+  wood:std({map:texWood,roughness:.55}),
+  beige:std({map:texBeige,roughness:.5}),
+  alu:std({color:0xb8bcc0,roughness:.3,metalness:.8}),
+  black:std({color:0x111214,roughness:.35,metalness:.2}),
+  darkgrey:std({color:0x2a2c30,roughness:.5,metalness:.3}),
+  plinth:std({tile:0.6,color:0x4a3220,roughness:.5,normalMap:NM('wood_n'),normalScale:ns(.5)}),
+  sheet:std({tile:0.45,color:0x86a0bc,roughness:1,normalMap:NM('cloth_n'),normalScale:ns(.6),detail:[1,30,.06,0]}),
+  fleece:std({map:texFleece,roughness:1,side:THREE.DoubleSide}),
+  pillow:std({tile:0.3,color:0xe9e2d2,roughness:1,normalMap:NM('cloth_n'),normalScale:ns(.6),fuzz:[0.12,0.12,0.11,2.5]}),
+  blind:std({color:0x9ea83e,roughness:.9,side:THREE.DoubleSide}),
+  glass:glassM,
+  tv:new THREE.MeshBasicMaterial({map:texTV,color:new THREE.Color(2.4,2.4,2.4)}),
+  lapScreen:new THREE.MeshBasicMaterial({map:texLapScreen,color:new THREE.Color(2.0,2.0,2.0)}),
+  keys:std({map:texKeys,roughness:.6,emissive:0xffffff,emissiveMap:texKeys,emissiveIntensity:.5}),
+  synth:std({map:texSynth,roughness:.5}),
+  plaid:std({map:texPlaid,roughness:.95,side:THREE.DoubleSide}),
+  lamp:new THREE.MeshBasicMaterial({color:new THREE.Color(0xfff6e6).multiplyScalar(6)}),
+  ceiling:std({color:0x121820,roughness:.12,metalness:.1}),
+  ceilLiv:std({color:0x6a5040,roughness:.12,metalness:.1}),
+  ceilKit:std({color:0x1d8a34,roughness:.12,metalness:.1}),
+  ceilWhite:std({tile:0.8,color:0xf5f5f2,roughness:.6,normalMap:NM('paint_n'),normalScale:ns(.12)}),
+  blue:std({color:0x2f6fe0,roughness:.4}),
+  teal:std({color:0x2a9a9a,roughness:.7}),
+  gold:std({color:0xb08a3a,roughness:.35,metalness:.7}),
+  frameW:std({color:0xf2f2f0,roughness:.4}),
+  red:std({color:0xd8402a,roughness:.5}),
+};
+const pic=n=>std({map:photo('h_'+n),roughness:.7});
+
+function wallGeo(w,h,holes){const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(w,0);s.lineTo(w,h);s.lineTo(0,h);s.closePath();
+  for(const hl of holes||[]){const p=new THREE.Path();p.moveTo(hl[0],hl[1]);p.lineTo(hl[0],hl[3]);p.lineTo(hl[2],hl[3]);p.lineTo(hl[2],hl[1]);p.closePath();s.holes.push(p);}
+  return new THREE.ShapeGeometry(s);}
+// a soft surface (blanket, duvet): a grid whose height comes from fn(x,z) in metres
+function softGeo(x0,x1,z0,z1,n,fn){const g=new THREE.PlaneGeometry(x1-x0,z1-z0,n,n);g.rotateX(-Math.PI/2);
+  const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i)+(x0+x1)/2,z=p.getZ(i)+(z0+z1)/2;p.setY(i,fn(x,z));}
+  g.translate((x0+x1)/2,0,(z0+z1)/2);g.computeVertexNormals();return g;}
+const bump=(x,z,cx,cz,r,h)=>h*Math.exp(-((x-cx)*(x-cx)+(z-cz)*(z-cz))/(r*r));
+
+const WIN=[0.8,0.85,2.0,2.15];   // window hole in the north wall: x0,y0,x1,y1
+const DOOR=[2.05,2.85,2.05];     // doorway in the south wall: x0,x1,top
+const HALL=[1.0,4.6,4.15,7.6];   // corridor behind the door: x0,x1,z0,z1
+let ceiling=null;
+const anim={};                   // moving bits: tv screen time, etc.
+const LIV=[1.66,8.8,7.75,13.1];   // x0,x1,z0,z1
+const KIT=[-2.4,1.51,7.75,11.2];
+const HAL=[-2.65,1.51,11.35,13.45]; // front hall with the boiler
+const CDOOR=[2.0,2.92];           // corridor → living room (wall z 7.6..7.75)
+const KDOOR=[8.75,9.6], HDOOR=[11.85,12.65]; // living room west wall (x 1.51..1.66): dark door to the kitchen, oak door to the hall
+const TVBOX=[2.96,6.36,8.35];     // the TV wall juts out of the north wall: x0,x1,front z
+const LIVC=[3.06,7.16,9.25,12.25];// glossy brown middle of the two-level ceiling
+const KITC=[-1.9,1.0,8.25,10.55]; // glossy green middle of the kitchen ceiling
+// floor tiles: cream tile with a brown compass star, double lines and little knots at the corners (one tile = 0.45 m)
+const texStar=canvasTex(Q>0?1024:512,Q>0?1024:512,(g,w)=>{
+  g.fillStyle='#e9dcc0';g.fillRect(0,0,w,w);
+  const c=w/2;let r=g.createRadialGradient(c,c,0,c,c,w*0.33);r.addColorStop(0,'#d9c69d');r.addColorStop(.85,'#dccaa3');r.addColorStop(1,'rgba(220,202,163,0)');g.fillStyle=r;g.beginPath();g.arc(c,c,w*0.33,0,7);g.fill();
+  const star=(R,rr,rot,c1,c2)=>{for(let i=0;i<4;i++){const a=rot+i*Math.PI/2,b1=a-Math.PI/4,b2=a+Math.PI/4;
+    const tip=[c+Math.cos(a)*R,c+Math.sin(a)*R],s1=[c+Math.cos(b1)*rr,c+Math.sin(b1)*rr],s2=[c+Math.cos(b2)*rr,c+Math.sin(b2)*rr];
+    g.fillStyle=c1;g.beginPath();g.moveTo(c,c);g.lineTo(s1[0],s1[1]);g.lineTo(tip[0],tip[1]);g.fill();
+    g.fillStyle=c2;g.beginPath();g.moveTo(c,c);g.lineTo(tip[0],tip[1]);g.lineTo(s2[0],s2[1]);g.fill();}};
+  star(w*0.24,w*0.06,Math.PI/4,'#8a7a5c','#6f604a');star(w*0.4,w*0.07,0,'#7a6a4e','#5c4e3a');
+  g.strokeStyle='#5e4a33';g.lineWidth=w*0.022;
+  for(const o of [w*0.015,w*0.06])g.strokeRect(o,o,w-2*o,w-2*o);
+  g.fillStyle='#e9dcc0';for(const [x,y] of [[0,0],[w,0],[0,w],[w,w]]){g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillRect(-w*0.07,-w*0.07,w*0.14,w*0.14);g.strokeRect(-w*0.07,-w*0.07,w*0.14,w*0.14);g.restore();}
+},[1,1]);
+// the big brown double circles laid into the tiles (drawn on a transparent sheet just above the floor)
+function arcTex(wm,dm,circles){return canvasTex(1024,Math.round(1024*dm/wm),(g,w,h)=>{const s=w/wm;g.strokeStyle='rgba(78,58,38,.92)';
+  for(const [cx,cz,r] of circles)for(const rr of [r,r-0.09]){g.lineWidth=0.045*s;g.beginPath();g.arc(cx*s,cz*s,rr*s,0,7);g.stroke();}});}
+const texTable=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#f1eef4';g.fillRect(0,0,w,h);
+  for(let i=0;i<26;i++){const x=Math.random()*w,y=Math.random()*h;g.fillStyle=['#c9b4e0','#e8d36a','#b6c9e8','#d7c08a'][i%4];g.globalAlpha=.7;
+    if(i%3){g.beginPath();for(let k=0;k<5;k++){const a=k*1.256;g.ellipse(x+Math.cos(a)*8,y+Math.sin(a)*8,6,4,a,0,7);}g.fill();}else g.fillRect(x,y,22,16);}g.globalAlpha=1;},[3,3]);
+const texSofa=canvasTex(128,128,(g,w,h)=>noiseFill(g,w,h,'#4a4a4e',3000,.15),[3,3]);
+const texLam=plankTex(['#6f665c','#7e7366','#615850','#86796b','#71675d','#5a524b'],[1,1]);
+const texPine=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#d8c29c';g.fillRect(0,0,w,h);
+  for(let s=0;s<40;s++){g.strokeStyle=`rgba(150,110,60,${Math.random()*.25})`;g.lineWidth=1+Math.random()*2;g.beginPath();let x=Math.random()*w;g.moveTo(x,0);for(let y=0;y<=h;y+=16){x+=(Math.random()-.5)*4;g.lineTo(x,y);}g.stroke();}
+  g.fillStyle='rgba(120,90,50,.35)';for(let x=0;x<w;x+=w/4)g.fillRect(x,0,2,h);},[1,1]);
+const texCal=canvasTex(128,160,(g,w,h)=>{g.fillStyle='#f4efe2';g.fillRect(0,0,w,h);g.fillStyle='#c9a24a';g.fillRect(0,0,w,40);g.fillStyle='#555';
+  for(let r=0;r<6;r++)for(let c=0;c<7;c++)g.fillRect(8+c*16,52+r*17,9,7);});
+const texClock=canvasTex(128,128,(g,w)=>{g.fillStyle='#f4f2ee';g.fillRect(0,0,w,w);g.fillStyle='#c77fb8';for(let i=0;i<6;i++){g.beginPath();g.arc(20+i*9,18+(i%2)*8,7,0,7);g.fill();}
+  g.fillStyle='#222';g.font='bold 16px sans-serif';g.textAlign='center';for(let i=1;i<=12;i++){const a=i/12*Math.PI*2;g.fillText(i,64+Math.sin(a)*46,70-Math.cos(a)*46);}
+  g.strokeStyle='#222';g.lineWidth=4;g.beginPath();g.moveTo(64,64);g.lineTo(64,32);g.moveTo(64,64);g.lineTo(88,72);g.stroke();});
+
+// a wall: flat plane facing dir ('+x','-x','+z','-z' = the side the room is on) at coordinate c, from a0 to a1 along the other axis.
+// holes are [h0,h1,y0,y1] in world coordinates along the wall.
+function wall(dir,c,a0,a1,mat,holes){const w=a1-a0,hs=(holes||[]).map(([h0,h1,y0,y1])=>(dir==='+z'||dir==='-x')?[h0-a0,y0,h1-a0,y1]:[a1-h1,y0,a1-h0,y1]);
+  const g=wallGeo(w,RH,hs);
+  if(dir==='+z')return add(g,mat,a0,0,c,{noCast:true});
+  if(dir==='-z')return add(g,mat,a1,0,c,{ry:Math.PI,noCast:true});
+  if(dir==='+x')return add(g,mat,c,0,a1,{ry:Math.PI/2,noCast:true});
+  return add(g,mat,c,0,a0,{ry:-Math.PI/2,noCast:true});}
+// solid wall slab between c0..c1 (thickness axis) and a0..a1, with holes [h0,h1,y0,y1]
+function slab(ax,c0,c1,a0,a1,holes){const S=(p0,p1,y0,y1)=>ax==='x'?solid(c0,c1,y0,y1,p0,p1):solid(p0,p1,y0,y1,c0,c1);
+  let p=a0;for(const [h0,h1,y0,y1] of (holes||[]).slice().sort((a,b)=>a[0]-b[0])){if(h0>p)S(p,h0,0,RH);if(y0>0)S(h0,h1,0,y0);if(y1<RH)S(h0,h1,y1,RH);p=h1;}
+  if(a1>p)S(p,a1,0,RH);}
+// doorway through a wall: jambs + casings on both faces + an open leaf standing in the room on side `leafSide` (+1/-1 along the thickness axis), hinged at `hinge` end
+function doorway(ax,c0,c1,h0,h1,mat,top,leaf){top=top||2.05;
+  const B=(a0,a1,y0,y1,t0,t1,m,o)=>ax==='x'?box(t0,t1,y0,y1,a0,a1,m,o):box(a0,a1,y0,y1,t0,t1,m,o);
+  B(h0-0.02,h0,0,top+0.02,c0,c1,mat,{solid:false});B(h1,h1+0.02,0,top+0.02,c0,c1,mat,{solid:false});B(h0-0.02,h1+0.02,top,top+0.02,c0,c1,mat,{solid:false});
+  for(const t of [c0-0.015,c1]){B(h0-0.07,h0,0,top+0.07,t,t+0.015,mat,{noCast:true});B(h1,h1+0.07,0,top+0.07,t,t+0.015,mat,{noCast:true});B(h0-0.07,h1+0.07,top,top+0.07,t,t+0.015,mat,{noCast:true});}
+  if(!leaf)return;
+  const lw=h1-h0-0.04,t=leaf.side>0?c1+0.02:c0-0.02,a=leaf.hinge>0?h1-0.03:h0+0.03;
+  const l=B(Math.min(a,a+0.04*-leaf.hinge),Math.max(a,a+0.04*-leaf.hinge),0.01,top-0.01,Math.min(t,t+lw*leaf.side),Math.max(t,t+lw*leaf.side),mat);
+  return {a,t,lw};}
+function winFrame(x0,y0,x1,y1,zg,dir,mul,ax){ // white PVC frame; zg = glass plane, dir = +1 if the room is at larger coordinate
+  const f0=zg-0.03*dir,f1=zg+0.04*dir,a=Math.min(f0,f1),b=Math.max(f0,f1),fw=0.06;
+  const B=(p0,p1,q0,q1)=>ax==='x'?box(a,b,q0,q1,p0,p1,M.pvc):box(p0,p1,q0,q1,a,b,M.pvc);
+  B(x0,x1,y0,y0+fw);B(x0,x1,y1-fw,y1);B(x0,x0+fw,y0,y1);B(x1-fw,x1,y0,y1);
+  for(const m of mul)B(m-0.035,m+0.035,y0,y1);
+  if(ax==='x')add(new THREE.PlaneGeometry(x1-x0,y1-y0),M.glass,zg,(y0+y1)/2,(x0+x1)/2,{ry:Math.PI/2,noCast:true});
+  else add(new THREE.PlaneGeometry(x1-x0,y1-y0),M.glass,(x0+x1)/2,(y0+y1)/2,zg,{noCast:true});}
+// two-level ceiling: white band (box frame) around a glossy middle; downlights in the band
+function ceilBand(R,C,by,spotMat,step){const [x0,x1,z0,z1]=R,[cx0,cx1,cz0,cz1]=C;
+  const T=RH-0.004;box(x0,x1,by,T,z0,cz0,M.ceilWhite,{noCast:true,solid:false});box(x0,x1,by,T,cz1,z1,M.ceilWhite,{noCast:true,solid:false});
+  box(x0,cx0,by,T,cz0,cz1,M.ceilWhite,{noCast:true,solid:false});box(cx1,x1,by,T,cz0,cz1,M.ceilWhite,{noCast:true,solid:false});
+  solid(x0,x1,by,RH,z0,cz0);solid(x0,x1,by,RH,cz1,z1);solid(x0,cx0,by,RH,cz0,cz1);solid(cx1,x1,by,RH,cz0,cz1);
+  const sp=[];for(let x=x0+0.5;x<x1-0.3;x+=step)sp.push([x,(z0+cz0)/2],[x,(cz1+z1)/2]);for(let z=cz0+0.5;z<cz1-0.3;z+=step)sp.push([(x0+cx0)/2,z],[(cx1+x1)/2,z]);
+  for(const [x,z] of sp){add(new THREE.CylinderGeometry(0.035,0.035,0.01,12),spotMat,x,by-0.004,z,{noCast:true,noBake:true});
+    emit({p:[x-0.035,by-0.013,z-0.035],u:[0.07,0,0],v:[0,0,0.07],n:[0,-1,0],col:[300,270,215],g:1,range:3.4,zone:[x0-0.3,x1+0.3,z0-0.3,z1+0.3]});}}
+
+  /* ================= bedroom and corridor ================= */
+  {
+  // floor (also under the door threshold)
+  const fl=add(new THREE.PlaneGeometry(RW,RD+0.15),M.floor,RW/2,0,(RD+0.15)/2,{rx:-Math.PI/2,noCast:true});
+  // walls: wallpaper from the photos
+  add(wallGeo(RW,RH,[WIN]),M.oboi,0,0,0,{noCast:true});                                         // north, window
+  add(wallGeo(RW,RH,[[RW-DOOR[1],0,RW-DOOR[0],DOOR[2]]]),M.oboi,RW,0,RD,{ry:Math.PI,noCast:true}); // south, door
+  add(wallGeo(RD,RH),M.oboi,0,0,RD,{ry:Math.PI/2,noCast:true});                                    // west
+  add(wallGeo(RD,RH),M.oboi,RW,0,0,{ry:-Math.PI/2,noCast:true});                                   // east
+  // wall solids (20 cm thick, outside the room)
+  solid(-0.3,0,0,RH,-0.5,4.2);solid(RW,RW+0.3,0,RH,-0.5,4.15);
+  solid(0,WIN[0],0,RH,-0.5,0);solid(WIN[2],RW,0,RH,-0.5,0);solid(WIN[0],WIN[2],0,WIN[1],-0.5,0);solid(WIN[0],WIN[2],WIN[3],RH,-0.5,0);
+  solid(0,DOOR[0],0,RH,RD,HALL[2]);solid(DOOR[1],4.8,0,RH,RD,HALL[2]);solid(DOOR[0],DOOR[1],DOOR[2],RH,RD,HALL[2]);
+  // baseboards
+  const pb=0.06,pt=0.015;
+  box(0,RW,0,pb,0,pt,M.plinth);box(0,pt,0,pb,0,RD,M.plinth);box(RW-pt,RW,0,pb,0,RD,M.plinth);
+  box(1.45,DOOR[0]-0.07,0,pb,RD-pt,RD,M.plinth);box(DOOR[1]+0.07,RW,0,pb,RD-pt,RD,M.plinth);
+  // ceiling edge: thin white strip like in the photos
+  const ce=0.02;box(0,RW,RH-ce,RH,0,0.01,M.ceilWhite,{noCast:true});box(0,RW,RH-ce,RH,RD-0.01,RD,M.ceilWhite,{noCast:true});
+  box(0,0.01,RH-ce,RH,0,RD,M.ceilWhite,{noCast:true});box(RW-0.01,RW,RH-ce,RH,0,RD,M.ceilWhite,{noCast:true});
+
+  /* window: white PVC frame in a 12 cm reveal, two panes, sill, green roller blind, night outside */
+  const [wx0,wy0,wx1,wy1]=WIN,rv=0.12;
+  box(wx0,wx0+0.005,wy0,wy1,-rv,0,M.white,{solid:false,noCast:true});box(wx1-0.005,wx1,wy0,wy1,-rv,0,M.white,{solid:false,noCast:true});
+  box(wx0,wx1,wy1-0.005,wy1,-rv,0,M.white,{solid:false,noCast:true});
+  const fz0=-rv-0.06,fz1=-rv+0.01,fw=0.06;
+  box(wx0,wx1,wy0,wy0+fw,fz0,fz1,M.pvc);box(wx0,wx1,wy1-fw,wy1,fz0,fz1,M.pvc);
+  box(wx0,wx0+fw,wy0,wy1,fz0,fz1,M.pvc);box(wx1-fw,wx1,wy0,wy1,fz0,fz1,M.pvc);
+  box((wx0+wx1)/2-0.04,(wx0+wx1)/2+0.04,wy0,wy1,fz0,fz1+0.01,M.pvc);
+  for(const hx of [(wx0+wx1)/2-0.06,(wx0+wx1)/2+0.06])box(hx-0.01,hx+0.01,1.45,1.6,fz1+0.01,fz1+0.04,M.pvc,{solid:false});
+  add(new THREE.PlaneGeometry(wx1-wx0,wy1-wy0),M.glass,(wx0+wx1)/2,(wy0+wy1)/2,-rv-0.03,{noCast:true});
+  solid(wx0,wx1,wy0,wy1,-0.5,-rv-0.02);
+  add(new THREE.PlaneGeometry(3,2.2),PAUK_M.outside,(wx0+wx1)/2,1.5,-1.2,{noCast:true});
+  box(wx0-0.08,wx1+0.08,wy0-0.03,wy0,-rv-0.02,0.16,M.pvc);                       // sill
+  box(0.95,1.3,wy0,wy0+0.018,-0.1,0.12,M.black);                                  // closed laptop on the sill
+  add(new THREE.CylinderGeometry(0.02,0.022,0.12,14),M.blue,1.62,wy0+0.06,0.06); solid(1.6,1.64,wy0,wy0+0.12,0.04,0.08);
+  box(1.75,1.92,wy0,wy0+0.03,-0.02,0.1,M.darkgrey);
+  box(wx0-0.02,wx1+0.02,wy1,wy1+0.08,0,0.07,M.blind);                             // blind cassette
+  add(new THREE.PlaneGeometry(wx1-wx0-0.04,0.38),M.blind,(wx0+wx1)/2,wy1-0.19,0.035,{noCast:true});
+  box(wx0+0.02,wx1-0.02,wy1-0.4,wy1-0.38,0.025,0.045,M.blind);solid(wx0,wx1,wy1-0.4,wy1,0.025,0.045);
+
+  /* TV on a white stool by the west wall */
+  box(0.06,0.5,0.42,0.45,0.5,1.0,M.white);
+  box(0.06,0.5,0,0.42,0.5,0.52,M.white);box(0.06,0.5,0,0.42,0.98,1.0,M.white);
+  box(0.06,0.5,0.15,0.17,0.52,0.98,M.white);                                       // lower shelf
+  box(0.18,0.36,0.45,0.47,0.62,0.88,M.black);box(0.255,0.285,0.47,0.53,0.72,0.78,M.black);
+  box(0.24,0.29,0.52,0.92,0.44,1.06,M.black);
+  add(new THREE.PlaneGeometry(0.58,0.36),M.tv,0.2915,0.72,0.75,{ry:Math.PI/2,noCast:true});
+  /* bed along the east wall: frame on short legs (a cave below), mattress, blanket, pillows, duvet */
+  const bx0=1.35,bz0=0.55,bz1=2.65;
+  for(const [lx,lz] of [[bx0+0.05,bz0+0.05],[RW-0.07,bz0+0.05],[bx0+0.05,bz1-0.05],[RW-0.07,bz1-0.05]])box(lx-0.03,lx+0.03,0,0.1,lz-0.03,lz+0.03,M.wood);
+  box(bx0,RW,0.1,0.28,bz0,bz1,M.wood);
+  box(bx0+0.02,RW,0.28,0.43,bz0+0.02,bz1-0.02,M.sheet,{solid:false});solid(bx0,RW,0.28,0.48,bz0,bz1);
+  const blanket=softGeo(1.15,RW,1.05,2.85,56,(x,z)=>{
+    const ins=x>bx0&&z<bz1, d=Math.max(bx0-x,z-bz1,0);
+    const top=0.46+0.015*Math.sin(x*9)*Math.cos(z*7)+bump(x,z,1.8,1.4,0.25,0.04)+bump(x,z,2.4,2.2,0.3,0.03);
+    return ins?top:Math.max(0.12,top-d*5);});
+  add(blanket,M.fleece,0,0,0);
+  for(const px of [1.75,2.5])add(new THREE.SphereGeometry(0.5,24,14),M.pillow,px,0.5,0.8,{}).scale.set(0.34,0.12,0.2);
+  solid(1.45,2.9,0.43,0.6,0.62,0.98);
+  const duvet=softGeo(2.05,RW,0.95,1.75,40,(x,z)=>0.45+bump(x,z,2.55,1.3,0.3,0.16)+bump(x,z,2.8,1.15,0.2,0.08)+0.02*Math.sin(x*14+z*9));
+  add(duvet,std({map:photo('h_duvet'),roughness:.85,side:THREE.DoubleSide}),0,0,0);
+  solid(2.25,2.85,0.45,0.58,1.05,1.55);
+  // things on the bed: toy synthesizer, badminton racket, neck pillow
+  box(1.8,2.32,0.47,0.51,1.62,1.78,M.synth);
+  const rk=grp(1.95,0.485,2.05,0,0.7);
+  add(new THREE.TorusGeometry(0.1,0.008,8,32),M.blue,0,0,0,{rx:Math.PI/2,par:rk}).scale.set(1,1.35,1);
+  add(new THREE.CylinderGeometry(0.012,0.012,0.3,8),M.blue,0,0,0.28,{rx:Math.PI/2,par:rk});
+  const np=add(new THREE.TorusGeometry(0.1,0.05,12,28),M.black,2.45,0.52,1.85,{rx:Math.PI/2});np.scale.set(1,1.15,0.9);
+  add(new THREE.CircleGeometry(0.06,20),M.teal,2.45,0.567,1.85,{rx:-Math.PI/2,noCast:true});solid(2.33,2.57,0.47,0.57,1.72,1.98);
+  /* white nightstand in the north-east corner */
+  box(2.55,2.97,0.42,0.45,0.08,0.5,M.white);
+  for(const [lx,lz] of [[2.58,0.11],[2.94,0.11],[2.58,0.47],[2.94,0.47]])box(lx-0.02,lx+0.02,0,0.42,lz-0.02,lz+0.02,M.white);
+  add(new THREE.CylinderGeometry(0.025,0.025,0.1,12),M.red,2.7,0.5,0.25);solid(2.67,2.73,0.45,0.55,0.22,0.28);
+  /* table with the laptop by the east wall, near the door */
+  const ts=new THREE.Shape(),tw=0.75,td=0.7,tr=0.14;
+  ts.moveTo(-tw/2+tr,-td/2);ts.lineTo(tw/2-tr,-td/2);ts.quadraticCurveTo(tw/2,-td/2,tw/2,-td/2+tr);ts.lineTo(tw/2,td/2-tr);ts.quadraticCurveTo(tw/2,td/2,tw/2-tr,td/2);
+  ts.lineTo(-tw/2+tr,td/2);ts.quadraticCurveTo(-tw/2,td/2,-tw/2,td/2-tr);ts.lineTo(-tw/2,-td/2+tr);ts.quadraticCurveTo(-tw/2,-td/2,-tw/2+tr,-td/2);
+  const tgeo=new THREE.ExtrudeGeometry(ts,{depth:0.025,bevelEnabled:true,bevelThickness:0.006,bevelSize:0.006,bevelSegments:2,curveSegments:8});
+  tgeo.rotateX(-Math.PI/2);
+  const tx=2.6,tz=3.08;add(tgeo,M.wood,tx,0.7,tz);solid(tx-tw/2,tx+tw/2,0.7,0.731,tz-td/2,tz+td/2);
+  for(const [lx,lz] of [[-1,-1],[1,-1],[-1,1],[1,1]])box(tx+lx*(tw/2-0.08)-0.02,tx+lx*(tw/2-0.08)+0.02,0,0.7,tz+lz*(td/2-0.08)-0.02,tz+lz*(td/2-0.08)+0.02,M.wood);
+  box(2.42,2.78,0.731,0.748,2.98,3.22,M.darkgrey);
+  add(new THREE.PlaneGeometry(0.33,0.2),M.keys,2.6,0.7485,3.09,{rx:-Math.PI/2,noCast:true});
+  const sc=grp(2.6,0.748,3.22,0.28,0);
+  add(new THREE.BoxGeometry(0.36,0.24,0.008),M.darkgrey,0,0.12,0.004,{par:sc});
+  add(new THREE.PlaneGeometry(0.33,0.21),M.lapScreen,0,0.122,-0.0005,{ry:Math.PI,par:sc,noCast:true});
+  solid(2.42,2.78,0.748,0.98,3.2,3.32);
+  box(2.32,2.38,0.731,0.732,2.85,2.93,M.frameW,{solid:false,noCast:true});       // playing card
+  add(new THREE.CylinderGeometry(0.012,0.014,0.07,10),M.white,2.88,0.766,2.9);solid(2.87,2.89,0.73,0.8,2.89,2.91);
+  /* children's drawings on the east wall (cut out of the photos) */
+  box(RW-0.03,RW,1.57,2.13,2.05,2.45,M.gold);
+  add(new THREE.PlaneGeometry(0.34,0.48),pic('hands'),RW-0.0305,1.85,2.25,{ry:-Math.PI/2,noCast:true});
+  box(RW-0.025,RW,1.04,1.46,2.11,2.39,M.frameW);
+  add(new THREE.PlaneGeometry(0.24,0.34),pic('sun'),RW-0.0255,1.25,2.25,{ry:-Math.PI/2,noCast:true});
+  add(new THREE.PlaneGeometry(0.15,0.16),pic('blue'),RW-0.002,1.86,1.72,{ry:-Math.PI/2,noCast:true});
+  /* wardrobe in the south-west corner: sliding door + open shelves */
+  const wz0=3.4,wtop=2.5;
+  box(0,1.45,wtop-0.03,wtop,wz0,RD,M.beige);box(0,1.45,0,0.06,wz0,RD,M.beige);
+  box(1.43,1.45,0,wtop,wz0,RD,M.beige);
+  box(0,0.85,0.06,wtop-0.03,wz0,wz0+0.025,M.beige);solid(0,0.85,0,wtop,wz0,RD);
+  box(0,0.02,0.06,wtop-0.03,wz0-0.01,wz0+0.03,M.alu,{solid:false});box(0.84,0.87,0.06,wtop-0.03,wz0-0.012,wz0+0.03,M.alu,{solid:false});
+  for(let i=0;i<4;i++)add(new THREE.CylinderGeometry(0.008,0.008,0.03,8),M.alu,0.2+i*0.13,1.3,wz0-0.012,{rx:Math.PI/2});
+  for(const sy of [0.55,0.95,1.38,1.8,2.2])box(0.87,1.43,sy-0.02,sy,wz0+0.02,RD,M.beige);
+  // shelf contents: headphones, a box, a bag, a mouse; a checked shirt hanging low
+  const hp=add(new THREE.TorusGeometry(0.08,0.012,8,24,Math.PI),M.black,1.0,0.97,3.72,{ry:0.3});
+  add(new THREE.CylinderGeometry(0.035,0.035,0.03,14),M.black,0.92,1.0,3.72,{rz:Math.PI/2});add(new THREE.CylinderGeometry(0.035,0.035,0.03,14),M.black,1.08,1.0,3.72,{rz:Math.PI/2});
+  solid(0.88,1.12,0.95,1.06,3.67,3.77);
+  box(1.17,1.35,0.95,1.06,3.55,3.75,M.frameW);
+  box(1.0,1.3,1.38,1.43,3.6,3.78,M.black);
+  box(1.2,1.26,1.8,1.82,3.6,3.66,M.darkgrey);
+  add(new THREE.PlaneGeometry(0.3,0.5),M.plaid,1.05,0.3,3.44,{noCast:true});solid(0.9,1.2,0.06,0.55,3.43,3.46);
+  /* doorway: wooden jambs and casing, corridor behind it */
+  const [dx0,dx1,dtop]=DOOR;
+  box(dx0-0.02,dx0,0,dtop+0.02,RD,HALL[2],M.wood,{solid:false});box(dx1,dx1+0.02,0,dtop+0.02,RD,HALL[2],M.wood,{solid:false});
+  box(dx0-0.02,dx1+0.02,dtop,dtop+0.02,RD,HALL[2],M.wood,{solid:false});
+  box(dx0-0.07,dx0,0,dtop+0.07,RD-0.015,RD,M.wood,{noCast:true});box(dx1,dx1+0.07,0,dtop+0.07,RD-0.015,RD,M.wood,{noCast:true});
+  box(dx0-0.07,dx1+0.07,dtop,dtop+0.07,RD-0.015,RD,M.wood,{noCast:true});
+  const [hx0,hx1,hz0,hz1]=HALL,hw=hx1-hx0,hd=hz1-hz0;
+  add(new THREE.PlaneGeometry(hw,hd),M.hallFloor,(hx0+hx1)/2,0,(hz0+hz1)/2,{rx:-Math.PI/2,noCast:true});
+  add(new THREE.PlaneGeometry(hw,hd),std({color:0xf2f2ef,roughness:.6}),(hx0+hx1)/2,RH,(hz0+hz1)/2,{rx:Math.PI/2,noCast:true});
+  wall('+x',hx0,hz0,hz1,M.hallWallF);
+  // east wall = the children's room wall; its door (KD) is open, the leaf stands along the corridor wall
+  const KD=[6.3,7.1,2.05],ex=hx1-0.01;
+  wall('-x',ex,hz0,hz1,M.hallWallF,[[KD[0],KD[1],0,KD[2]]]);
+  add(new THREE.PlaneGeometry(0.33,KD[1]-KD[0]),M.hallFloor,hx1+0.145,0.0006,(KD[0]+KD[1])/2,{rx:-Math.PI/2,noCast:true,lm:true});
+  for(const [z0,z1,y0,y1] of [[KD[0]-0.075,KD[0],0,KD[2]+0.075],[KD[1],KD[1]+0.075,0,KD[2]+0.075],[KD[0],KD[1],KD[2],KD[2]+0.075]])box(ex-0.014,ex,y0,y1,z0,z1,PAUK_M.door,{solid:false,r:0.004});
+  box(ex-0.05,ex-0.012,0.012,KD[2]-0.01,KD[0]-0.82,KD[0]-0.02,PAUK_M.door,{r:0.003});
+  for(const [y0,y1] of [[0.18,0.95],[1.08,1.9]])for(const [a0,a1,b0,b1] of [[y0,y0+0.035,KD[0]-0.7,KD[0]-0.14],[y1-0.035,y1,KD[0]-0.7,KD[0]-0.14],[y0,y1,KD[0]-0.7,KD[0]-0.665],[y0,y1,KD[0]-0.175,KD[0]-0.14]])box(ex-0.058,ex-0.05,a0,a1,b0,b1,PAUK_M.door,{solid:false,r:0.003});
+  add(new THREE.CylinderGeometry(0.008,0.008,0.12,10),M.alu,ex-0.085,1.0,KD[0]-0.69,{rx:Math.PI/2});add(new THREE.CylinderGeometry(0.008,0.008,0.04,10),M.alu,ex-0.068,1.0,KD[0]-0.74,{rz:Math.PI/2});
+  add(wallGeo(hw,RH,[[dx0-hx0,0,dx1-hx0,dtop]]),M.hallWallF,hx0,0,hz0,{noCast:true});
+  solid(hx0-0.2,hx0,0,RH,hz0,hz1+0.2);
+  add(new THREE.PlaneGeometry(0.8,2.0),M.white,hx0+0.005,1.0,5.6,{ry:Math.PI/2,noCast:true});           // white door on the left
+  box(hx0+0.005,hx0+0.04,0.95,0.98,5.3,5.4,M.alu,{solid:false});
+  box(ex-0.02,ex,0,0.06,hz0,KD[0]-0.84,M.plinth);box(ex-0.02,ex,0,0.06,KD[1]+0.075,hz1,M.plinth);box(hx0,hx0+0.02,0,0.06,hz0,hz1,M.plinth);
+  /* ceiling lamp: a small bright round light near the middle */
+  add(new THREE.CylinderGeometry(0.11,0.12,0.02,32),M.lamp,1.5,RH-0.01,1.7,{noCast:true});
+  add(new THREE.CylinderGeometry(0.06,0.06,0.02,20),M.lamp,2.8,RH-0.01,5.9,{noCast:true});
+  emit({p:[1.4,RH-0.025,1.6],u:[0.2,0,0],v:[0,0,0.2],n:[0,-1,0],col:[50,45,36],g:2,zone:[-0.2,3.2,-0.2,4.3]});
+  emit({p:[2.74,RH-0.025,5.84],u:[0.12,0,0],v:[0,0,0.12],n:[0,-1,0],col:[360,320,258],g:2,zone:[0.8,5.0,3.9,7.9]});
+  emit({p:[WIN[0],WIN[1],-0.2],u:[WIN[2]-WIN[0],0,0],v:[0,WIN[3]-WIN[1],0],n:[0,0,1],sky:1,g:7,zone:[-0.3,4.9,-0.5,7.9]});
+
+  }
+  /* ================= living room, kitchen, front hall ================= */
+  {
+  const Z={
+    zal:std({map:photo('h_oboi_zal',[1/1.8,1/1.55]),roughness:.8}),
+    kit:std({map:photo('h_plitka_kuh',[1/1.4,1/1.6]),roughness:.5}),
+    tea:std({map:photo('h_tea',[1/0.6,1/0.95]),roughness:.6}),
+    marble:std({map:photo('h_mramor'),roughness:.15,metalness:.1}),
+    tile:std({map:texStar,roughness:.22}),
+    tile2:std({map:texStar.clone(),roughness:.25}),
+    lam:std({map:texLam,roughness:.55}),
+    darkwood:std({tile:0.6,color:0x2e1c15,roughness:.38,normalMap:NM('wood_n'),normalScale:ns(.5)}),
+    oak:std({tile:0.6,color:0xb8732f,roughness:.42,normalMap:NM('wood_n'),normalScale:ns(.5)}),
+    pine:std({map:texPine,roughness:.6}),
+    sofa:std({tile:0.08,color:0x4d4d52,roughness:1,normalMap:NM('weave_n'),normalScale:ns(.9),detail:[1,40,.12,0],fuzz:[0.10,0.10,0.11,2.5]}),
+    gloss:std({color:0x0c0a0a,roughness:.15,metalness:.3}),
+    panel:std({color:0xd9cdc2,roughness:.6}),
+    kwhite:std({tile:0.5,color:0xf0efeb,roughness:.3,normalMap:NM('paint_n'),normalScale:ns(.05),detail:[2,7,.035,.25]}),
+    top:std({tile:0.5,color:0xb7b0a6,roughness:.35,detail:[2,12,.08,.3]}),
+    steel:std({color:0xc4c8cc,roughness:.25,metalness:.85}),
+    flex:std({color:0xc9cdd2,roughness:.35,metalness:.35}),
+    green:std({color:0x86a54c,roughness:.9,side:THREE.DoubleSide}),
+    beigeBlind:std({color:0xc9b8a0,roughness:.9,side:THREE.DoubleSide}),
+    leather:std({tile:0.4,color:0xd8cfc0,roughness:.5,normalMap:NM('paint_n'),normalScale:ns(.35)}),
+    cloth:std({map:texTable,roughness:.7}),
+    tent:std({color:0xf2efe8,roughness:.9,side:THREE.DoubleSide}),
+    tentTop:std({color:0xd08a45,roughness:.8,side:THREE.DoubleSide}),
+    orange:std({color:0xe08a2a,roughness:.5}),
+    kid:std({color:0x3f8fd8,roughness:.5}),
+    yellow:std({color:0xf2d02a,roughness:.5}),
+    pouf:std({tile:0.12,color:0x8d9094,roughness:1,normalMap:NM('knit_n'),normalScale:ns(.8),fuzz:[0.14,0.14,0.14,2.5]}),
+    wallW:std({tile:0.6,color:0xe9e5de,roughness:.9,normalMap:NM('paint_n'),normalScale:ns(.3),detail:[2,9,.07,0]}),
+    water:std({color:0x4aa0ff,roughness:.05,metalness:.1,transparent:true,opacity:.55}),
+    redHose:std({color:0xb8321e,roughness:.5}),
+    brass:std({color:0xc9a248,roughness:.35,metalness:.8}),
+    spot:new THREE.MeshBasicMaterial({color:new THREE.Color(0xfff4e0).multiplyScalar(5)}),
+    ring:new THREE.MeshBasicMaterial({color:new THREE.Color(0xf4f8ff).multiplyScalar(3)}),
+    door:std({map:photo('h_dver'),roughness:.45}),
+    rose:std({map:photo('h_rozy'),roughness:.5}),
+    poster:std({map:photo('h_poster'),roughness:.5}),
+    cal:std({map:texCal,roughness:.8}),
+    clock:std({map:texClock,roughness:.6}),
+  };
+  const [lx0,lx1,lz0,lz1]=LIV,[kx0,kx1,kz0,kz1]=KIT,[hx0,hx1,hz0,hz1]=HAL,DT=2.05;
+  const floor=(x0,x1,z0,z1,mat,tile)=>{const t=mat.map.clone();t.needsUpdate=true;t.repeat.set((x1-x0)/tile,(z1-z0)/tile);
+    add(new THREE.PlaneGeometry(x1-x0,z1-z0),std({map:t,roughness:mat.roughness,detail:[2,5,.05,.3]}),(x0+x1)/2,0,(z0+z1)/2,{rx:-Math.PI/2,noCast:true,lm:true});};
+  const arcs=(x0,x1,z0,z1,circles)=>add(new THREE.PlaneGeometry(x1-x0,z1-z0),std({map:arcTex(x1-x0,z1-z0,circles),transparent:true,roughness:.25,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}),(x0+x1)/2,0.0004,(z0+z1)/2,{rx:-Math.PI/2,noCast:true});
+
+  /* ===== walls between the rooms ===== */
+  // corridor ↔ living room (z 7.6..7.75): doorway into the niche left of the TV wall
+  wall('-z',7.6,HALL[0],HALL[1],M.hallWallF,[[CDOOR[0],CDOOR[1],0,DT]]);
+  slab('z',7.6,lz0,0.4,lx0,[]);slab('z',7.6,lz0,lx0,HALL[1]+0.2,[[CDOOR[0],CDOOR[1],0,DT]]);
+  slab('z',7.6,lz0,HALL[1]+0.2,lx1+0.3,[]);
+  doorway('z',7.6,lz0,CDOOR[0],CDOOR[1],M.white,DT);
+  // living room west wall (x 1.51..1.66): kitchen door and hall door
+  slab('x',kx1,lx0,kz0-0.15,hz1+0.15,[[KDOOR[0],KDOOR[1],0,DT],[HDOOR[0],HDOOR[1],0,DT]]);
+  const kd=doorway('x',kx1,lx0,KDOOR[0],KDOOR[1],Z.darkwood,DT,{side:1,hinge:1});
+  box(kd.t+0.3,kd.t+0.46,0.3,1.9,kd.a-0.046,kd.a-0.045,M.glass,{solid:false,noCast:true});
+  const hd=doorway('x',kx1,lx0,HDOOR[0],HDOOR[1],Z.oak,DT,{side:1,hinge:1});
+  for(let r=0;r<3;r++)for(let c=0;c<2;c++)box(hd.t+0.1+c*0.3,hd.t+0.36+c*0.3,1.15+r*0.27,1.38+r*0.27,hd.a-0.046,hd.a-0.045,M.glass,{solid:false,noCast:true});
+  // kitchen ↔ hall (z 11.2..11.35), solid
+  slab('z',kz1,hz0,kx0-0.2,kx1+0.15,[]);
+  // outer walls of the kitchen and the hall (colliders)
+  slab('x',kx0-0.3,kx0,kz0-0.2,kz1,[]);slab('x',hx0-0.3,hx0,hz0,hz1+0.2,[]);slab('z',kz0-0.3,kz0,kx0-0.3,HALL[0],[]);
+  slab('z',kz0-0.15,kz0,HALL[0],kx1+0.15,[]);
+
+  /* ===== living room ===== */
+  floor(lx0,lx1,lz0,lz1,Z.tile,0.45);
+  floor(CDOOR[0],CDOOR[1],7.6,lz0,Z.tile,0.45);floor(kx1,lx0,KDOOR[0],KDOOR[1],Z.tile,0.45);floor(kx1,lx0,HDOOR[0],HDOOR[1],Z.lam,1.2);
+  arcs(lx0,lx1,lz0,lz1,[[3.4,2.75,2.45],[3.4,2.75,1.15]]);
+  wall('+z',lz0,lx0,lx1,Z.zal,[[CDOOR[0],CDOOR[1],0,DT]]);
+  wall('+x',lx0,lz0,lz1,Z.zal,[[KDOOR[0],KDOOR[1],0,DT],[HDOOR[0],HDOOR[1],0,DT]]);
+  wall('-z',lz1,lx0,lx1,Z.zal);
+  const LW=[8.75,0.55,11.15,2.3];  // east window: z0,y0,z1,y1 (three sashes)
+  wall('-x',lx1,lz0,lz1,Z.zal,[[LW[0],LW[2],LW[1],LW[3]]]);
+  slab('z',lz1,lz1+0.3,lx0-0.2,lx1+0.3,[]);slab('x',lx1,lx1+0.4,lz0-0.2,lz1+0.2,[[LW[0],LW[2],LW[1],LW[3]]]);solid(lx1+0.12,lx1+0.4,LW[1],LW[3],LW[0],LW[2]);
+  winFrame(LW[0],LW[1],LW[2],LW[3],lx1+0.12,-1,[LW[0]+0.8,LW[0]+1.6],'x');
+  emit({p:[lx1+0.2,LW[1],LW[0]],u:[0,0,LW[2]-LW[0]],v:[0,LW[3]-LW[1],0],n:[-1,0,0],sky:1,g:7,zone:[-3,9.3,4.0,13.7]});
+  for(const z of [LW[0],LW[2]])box(lx1,lx1+0.12,LW[1],LW[3],z-0.005,z+0.005,M.white,{solid:false,noCast:true});
+  box(lx1,lx1+0.12,LW[3]-0.005,LW[3],LW[0],LW[2],M.white,{solid:false,noCast:true});
+  add(new THREE.PlaneGeometry(4.2,2.6),PAUK_M.outside,lx1+1.3,1.4,(LW[0]+LW[2])/2,{ry:-Math.PI/2,noCast:true});
+  box(lx1-0.15,lx1+0.12,LW[1]-0.03,LW[1],LW[0]-0.08,LW[2]+0.08,M.pvc);
+  // fairy lights outside the window glass (seen in the panorama): little coloured dots
+  const fairy=['#ff5050','#50ff70','#5090ff','#ffd040'].map(c=>new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(4)}));
+  for(let i=0;i<40;i++){const z=LW[0]+0.1+((i*0.618)%1)*(LW[2]-LW[0]-0.2),y=1.6+((i*0.377)%1)*0.6;
+    add(new THREE.SphereGeometry(0.012,6,4),fairy[i%4],lx1+0.2,y,z,{noCast:true,noBake:true});}
+  // the niche: TV wall juts out of the north wall from x 2.96 to 6.36
+  const [tb0,tb1,tbz]=TVBOX;
+  solid(tb0,tb1,0,RH,lz0,tbz);wall('+z',tbz,tb0,tb1,Z.zal);wall('-x',tb0,lz0,tbz,Z.zal);wall('+x',tb1,lz0,tbz,Z.zal);
+  box(4.62,5.62,0,2.35,tbz,tbz+0.03,Z.panel,{noCast:true});   // beige panel behind the TV
+  box(4.55,5.95,1.18,1.98,tbz+0.03,tbz+0.09,Z.gloss);
+  add(new THREE.PlaneGeometry(1.36,0.76),M.tv,5.25,1.58,tbz+0.092,{noCast:true});
+  box(4.95,5.0,1.98,2.45,tbz+0.03,tbz+0.06,M.black,{solid:false});box(4.95,5.9,2.4,2.45,tbz+0.03,tbz+0.06,M.black,{solid:false});box(5.85,5.9,2.0,2.45,tbz+0.03,tbz+0.06,M.black,{solid:false});
+  for(let x=5.05;x<5.85;x+=0.13)add(new THREE.SphereGeometry(0.018,6,4),fairy[3],x,2.32-Math.sin((x-5.05)/0.8*Math.PI)*0.06,tbz+0.07,{noCast:true});
+  // long glossy black TV stand with drawers, laptop on its west end
+  box(3.05,6.55,0.06,0.45,tbz,tbz+0.42,Z.gloss);box(3.05,6.55,0,0.06,tbz+0.03,tbz+0.38,M.black,{solid:false});
+  for(let x=3.3;x<6.4;x+=1.05)box(x,x+0.35,0.3,0.31,tbz+0.42,tbz+0.425,M.alu,{solid:false,noCast:true});
+  box(3.2,3.56,0.45,0.47,tbz+0.08,tbz+0.32,M.darkgrey);
+  const ls=add(new THREE.PlaneGeometry(0.34,0.22),M.lapScreen,3.38,0.585,tbz+0.09,{noCast:true});ls.turnX(-0.2);
+  box(3.2,3.56,0.47,0.7,tbz+0.06,tbz+0.08,M.darkgrey,{solid:false});
+  add(new THREE.CylinderGeometry(0.035,0.035,0.25,12),Z.flex,6.0,0.575,tbz+0.2);solid(5.96,6.04,0.45,0.7,tbz+0.16,tbz+0.24);
+  add(new THREE.CylinderGeometry(0.15,0.15,0.03,20),M.white,6.75,1.8,lz0+0.015,{rx:Math.PI/2});solid(6.6,6.9,1.65,1.95,lz0,lz0+0.05);
+  // grey bean-bag pouf in front of the stand
+  add(new THREE.SphereGeometry(0.4,16,10),Z.pouf,3.8,0.18,9.35).scale.set(1,0.48,0.9);solid(3.42,4.18,0,0.36,9.0,9.7);
+  // corner sofa in the south-east corner (dark grey, rounded backs) + kids folding table
+  const sofa=(x0,x1,z0,z1,back)=>{box(x0,x1,0,0.44,z0,z1,Z.sofa);
+    if(back==='s')box(x0,x1,0.44,0.9,z1-0.28,z1,Z.sofa);if(back==='e')box(x1-0.28,x1,0.44,0.9,z0,z1,Z.sofa);};
+  sofa(4.3,lx1,lz1-1.0,lz1,'s');sofa(lx1-1.0,lx1,11.0,lz1-1.0,'e');
+  add(new THREE.CylinderGeometry(0.22,0.22,1.0,18),Z.sofa,4.3,0.46,lz1-0.5,{rx:Math.PI/2});
+  add(new THREE.CylinderGeometry(0.22,0.22,1.0,18),Z.sofa,lx1-0.5,0.46,11.0,{rz:Math.PI/2});
+  solid(4.1,4.5,0.44,0.67,lz1-1.0,lz1);solid(lx1-1.0,lx1,0.44,0.67,10.8,11.2);
+  for(let i=0;i<7;i++)add(new THREE.SphereGeometry(0.5,16,10),Z.sofa,4.75+i*0.58,0.88,lz1-0.15,{}).scale.set(0.32,0.17,0.16);
+  for(let i=0;i<3;i++)add(new THREE.SphereGeometry(0.5,16,10),Z.sofa,lx1-0.15,0.88,11.3+i*0.55,{}).scale.set(0.16,0.17,0.3);
+  box(6.1,6.75,0.5,0.53,11.55,12.0,Z.kid);for(const [x,z] of [[6.13,11.58],[6.72,11.58],[6.13,11.97],[6.72,11.97]])box(x-0.01,x+0.01,0,0.5,z-0.01,z+0.01,M.alu,{solid:false});
+  add(new THREE.PlaneGeometry(0.3,0.22),M.white,6.4,0.532,11.8,{rx:-Math.PI/2,rz:0.3,noCast:true});
+  // poster on the south wall above the sofa
+  add(new THREE.PlaneGeometry(0.33,0.47),Z.poster,6.55,1.75,lz1-0.004,{ry:Math.PI,noCast:true});
+  // west wall: picture of pink roses between the doors, a microphone stand by the hall door
+  add(new THREE.PlaneGeometry(0.62,0.44),Z.rose,lx0+0.012,1.75,10.4,{ry:Math.PI/2,noCast:true});box(lx0,lx0+0.01,1.51,1.99,10.07,10.73,M.frameW,{solid:false,noCast:true});
+  add(new THREE.CylinderGeometry(0.012,0.012,1.6,8),M.black,2.15,0.8,11.65);solid(2.12,2.18,0,1.6,11.62,11.68);
+  add(new THREE.TorusGeometry(0.2,0.008,6,24),M.black,2.15,1.55,11.65,{rx:Math.PI/2});
+  // teepee by the hall door and a trampoline with a handle bar
+  const tp=[2.8,12.65];
+  add(new THREE.CylinderGeometry(0.33,0.55,0.95,16,1,true,0.6,5.3),Z.tent,tp[0],0.475,tp[1],{});
+  add(new THREE.ConeGeometry(0.62,0.6,16,1,true),Z.tentTop,tp[0],1.2,tp[1]);solid(tp[0]-0.4,tp[0]+0.4,0.92,1.45,tp[1]-0.4,tp[1]+0.4);
+  const tr=[3.6,11.95];
+  add(new THREE.CylinderGeometry(0.5,0.5,0.015,6),M.black,tr[0],0.3,tr[1]);
+  add(new THREE.CylinderGeometry(0.56,0.56,0.02,6,1,true),Z.orange,tr[0],0.3,tr[1]);solid(tr[0]-0.5,tr[0]+0.5,0.28,0.32,tr[1]-0.45,tr[1]+0.45);
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;add(new THREE.CylinderGeometry(0.012,0.012,0.3,6),M.black,tr[0]+Math.cos(a)*0.52,0.15,tr[1]+Math.sin(a)*0.52);}
+  add(new THREE.CylinderGeometry(0.015,0.015,0.9,6),M.black,tr[0]+0.42,0.75,tr[1]-0.2,{rz:-0.2});add(new THREE.CylinderGeometry(0.015,0.015,0.4,6),M.black,tr[0]+0.33,1.18,tr[1]-0.2,{rx:Math.PI/2});
+  // a few toys on the floor
+  add(new THREE.TorusGeometry(0.12,0.02,8,20),std({color:0x9a50d0,roughness:.5}),4.6,0.02,10.6,{rx:Math.PI/2});
+  box(lx0,lx1,0,0.06,lz1-0.015,lz1,M.plinth,{noCast:true});box(lx1-0.015,lx1,0,0.06,lz0,lz1,M.plinth,{noCast:true});
+  // ceiling: white band with downlights, glossy brown middle (scene plane, see buildCeiling) and a looped LED chandelier
+  ceilBand(LIV,LIVC,2.45,Z.spot,1.0);
+  const cx=(LIVC[0]+LIVC[1])/2,cz=(LIVC[2]+LIVC[3])/2;
+  for(const [dx,dz,r,s] of [[0,0,0.32,1],[0.45,0.3,0.24,0.8],[-0.42,-0.28,0.24,0.8],[0.35,-0.4,0.2,0.7],[-0.38,0.38,0.2,0.7]]){
+    const m=add(new THREE.TorusGeometry(r,0.018,6,4),Z.ring,cx+dx,RH-0.12,cz+dz,{rx:Math.PI/2,noCast:true});m.turnZ(Math.PI/4);
+    add(new THREE.CylinderGeometry(0.004,0.004,0.1,4),M.alu,cx+dx,RH-0.06,cz+dz,{noCast:true});}
+
+  emit({p:[cx-0.5,RH-0.15,cz-0.5],u:[1,0,0],v:[0,0,1],n:[0,-1,0],col:[15,15,15.5],g:3,zone:[lx0-0.4,lx1+0.3,lz0-0.3,lz1+0.3]});
+  /* ===== kitchen ===== */
+  floor(kx0,kx1,kz0,kz1,Z.tile2,0.45);
+  arcs(kx0,kx1,kz0,kz1,[[2.6,1.8,1.7]]);
+  wall('+z',kz0,kx0,kx1,Z.tea);
+  const KW=[9.3,0.9,10.5,2.3];   // west window: z0,y0,z1,y1
+  wall('+x',kx0,kz0,kz1,Z.kit,[[KW[0],KW[2],KW[1],KW[3]]]);
+  wall('-z',kz1,kx0,kx1,Z.kit);
+  wall('-x',kx1,kz0,kz1,Z.kit,[[KDOOR[0],KDOOR[1],0,DT]]);
+  solid(kx0-0.3,kx0-0.12,KW[1],KW[3],KW[0],KW[2]);
+  winFrame(KW[0],KW[1],KW[2],KW[3],kx0-0.12,1,[(KW[0]+KW[2])/2],'x');
+  emit({p:[kx0-0.2,KW[1],KW[0]],u:[0,0,KW[2]-KW[0]],v:[0,KW[3]-KW[1],0],n:[1,0,0],sky:1,g:7,zone:[-2.8,9.3,7.5,11.5]});
+  for(const z of [KW[0],KW[2]])box(kx0-0.12,kx0,KW[1],KW[3],z-0.005,z+0.005,M.white,{solid:false,noCast:true});
+  box(kx0-0.12,kx0,KW[3]-0.005,KW[3],KW[0],KW[2],M.white,{solid:false,noCast:true});
+  add(new THREE.PlaneGeometry(3,2.4),PAUK_M.outside,kx0-1.2,1.5,(KW[0]+KW[2])/2,{ry:Math.PI/2,noCast:true});
+  for(const [a,b] of [[KW[0]+0.05,(KW[0]+KW[2])/2-0.03],[(KW[0]+KW[2])/2+0.03,KW[2]-0.05]])add(new THREE.PlaneGeometry(b-a,0.42),Z.green,kx0-0.08,KW[3]-0.27,(a+b)/2,{ry:Math.PI/2,noCast:true});
+  box(kx0-0.12,kx0+0.2,KW[1]-0.03,KW[1],KW[0]-0.08,KW[2]+0.08,M.pvc);
+  add(new THREE.CylinderGeometry(0.1,0.1,0.03,16),M.white,kx0+0.1,KW[1]+0.015,10.0);
+  box(kx0+0.04,kx0+0.16,KW[1],KW[1]+0.04,9.5,9.7,M.darkgrey);
+  // kitchen run along the south wall (shared with the hall): tall oven column at the window, base units, sink, gas hob, hood, wall units, marble backsplash
+  const c0=kz1-0.6,rx0=kx0+0.6,rx1=0.85;
+  box(kx0,kx0+0.6,0,2.2,c0,kz1,Z.kwhite);
+  box(kx0+0.04,kx0+0.56,0.95,1.5,c0-0.01,c0,Z.gloss,{solid:false,noCast:true});box(kx0+0.08,kx0+0.52,1.42,1.46,c0-0.02,c0-0.01,Z.steel,{solid:false,noCast:true});
+  box(kx0+0.05,kx0+0.55,1.55,1.85,c0-0.06,c0,M.white,{solid:false});box(kx0+0.08,kx0+0.4,1.6,1.8,c0-0.07,c0-0.06,Z.gloss,{solid:false,noCast:true});
+  box(rx0,rx1,0.1,0.86,c0,kz1,Z.kwhite);box(rx0,rx1,0,0.1,c0+0.05,kz1,M.black,{solid:false});box(rx0,rx1,0.86,0.9,c0-0.03,kz1,Z.top);
+  for(let x=rx0+0.03;x<rx1-0.2;x+=0.5){box(x,x+0.46,0.12,0.84,c0-0.005,c0,Z.kwhite,{solid:false});box(x+0.15,x+0.3,0.75,0.76,c0-0.015,c0-0.005,M.alu,{solid:false,noCast:true});}
+  box(rx0,rx1,1.5,2.2,kz1-0.35,kz1,Z.kwhite);
+  for(let x=rx0;x<rx1-0.1;x+=0.5)box(x+0.01,x+0.49,1.52,2.18,kz1-0.352,kz1-0.35,Z.kwhite,{solid:false,noCast:true});
+  box(-1.15,-0.55,1.42,1.5,kz1-0.5,kz1,Z.steel);   // hood
+  add(new THREE.PlaneGeometry(rx1-rx0,0.6),Z.marble,(rx0+rx1)/2,1.2,kz1-0.002,{ry:Math.PI,noCast:true});
+  add(new THREE.PlaneGeometry(0.55,0.5),M.darkgrey,-0.85,0.902,kz1-0.3,{rx:-Math.PI/2,noCast:true});
+  for(const [x,z] of [[-1.0,0.18],[-0.7,0.18],[-1.0,0.42],[-0.7,0.42]])add(new THREE.CylinderGeometry(0.04,0.04,0.014,12),M.black,x,0.908,kz1-z);
+  box(-0.95,-0.65,0.9,0.92,kz1-0.42,kz1-0.15,M.black);add(new THREE.CylinderGeometry(0.13,0.12,0.08,16),M.black,-0.8,0.96,kz1-0.3);   // frying pan
+  add(new THREE.PlaneGeometry(0.45,0.4),Z.steel,0.25,0.902,kz1-0.3,{rx:-Math.PI/2,noCast:true});   // sink
+  add(new THREE.CylinderGeometry(0.012,0.012,0.3,8),Z.steel,0.25,1.05,kz1-0.06);add(new THREE.CylinderGeometry(0.01,0.01,0.2,8),Z.steel,0.25,1.2,kz1-0.15,{rx:Math.PI/2});
+  add(new THREE.CylinderGeometry(0.07,0.08,0.22,14),M.glass,-0.25,1.01,kz1-0.2);solid(-0.33,-0.17,0.9,1.12,kz1-0.28,kz1-0.12);   // kettle
+  add(new THREE.CylinderGeometry(0.06,0.07,0.28,12),M.white,0.65,1.04,kz1-0.2);solid(0.58,0.72,0.9,1.18,kz1-0.27,kz1-0.13);    // blender
+  // dishwasher by the door, its door open
+  box(rx1,kx1,0,0.86,c0,kz1,M.white);box(rx1+0.02,kx1-0.02,0.08,0.12,c0-0.6,c0,Z.steel);
+  box(rx1+0.03,kx1-0.03,0.12,0.15,c0-0.58,c0-0.02,M.white,{solid:false});
+  box(rx1,kx1,0.86,0.9,c0-0.03,kz1,Z.top);
+  // little round corner shelf above the dishwasher
+  add(new THREE.CylinderGeometry(0.3,0.3,0.02,16,1,false,Math.PI,Math.PI/2),M.white,kx1,1.75,kz1);add(new THREE.CylinderGeometry(0.3,0.3,0.02,16,1,false,Math.PI,Math.PI/2),M.white,kx1,2.05,kz1);
+  // clock above the door, calendar on the door wall
+  add(new THREE.PlaneGeometry(0.3,0.3),Z.clock,kx1-0.004,2.3,10.3,{ry:-Math.PI/2,noCast:true});
+  add(new THREE.PlaneGeometry(0.28,0.36),Z.cal,kx1-0.004,1.6,8.25,{ry:-Math.PI/2,noCast:true});
+  // corner bench (west + north), table with a flowery cloth, white metal chair, fridge in the north-east corner, shelf with a photo
+  box(kx0,kx0+0.5,0,0.45,kz0,9.15,Z.leather);box(kx0,kx0+0.12,0.45,0.95,kz0,9.15,Z.leather);
+  box(kx0+0.5,-0.75,0,0.45,kz0,kz0+0.5,Z.leather);box(kx0+0.5,-0.75,0.45,0.95,kz0,kz0+0.12,Z.leather);
+  box(-1.9,-0.85,0.73,0.76,8.3,9.25,Z.cloth);box(-1.9,-0.85,0.45,0.73,9.249,9.25,Z.cloth,{solid:false});box(-0.851,-0.85,0.45,0.73,8.3,9.25,Z.cloth,{solid:false});
+  box(-1.55,-1.2,0,0.5,8.6,8.95,M.white);
+  add(new THREE.CylinderGeometry(0.035,0.04,0.25,10),M.black,-1.2,0.885,8.7);add(new THREE.CylinderGeometry(0.06,0.06,0.04,12),Z.yellow,-1.5,0.78,8.9);
+  for(const [x,z] of [[-0.45,8.85],[-0.05,8.85],[-0.45,9.25],[-0.05,9.25]])box(x-0.012,x+0.012,0,0.45,z-0.012,z+0.012,M.white,{solid:false});
+  box(-0.47,-0.03,0.45,0.48,8.83,9.27,M.white);
+  add(new THREE.TorusGeometry(0.22,0.012,6,20,Math.PI),M.white,-0.25,0.72,8.84);solid(-0.48,-0.02,0.45,0.95,8.8,8.88);
+  box(0.85,kx1,0,1.85,kz0,kz0+0.68,M.white);box(0.85,0.87,1.0,1.4,kz0+0.6,kz0+0.63,M.alu,{solid:false});
+  add(new THREE.PlaneGeometry(0.5,1.3),new THREE.MeshBasicMaterial({color:0xcfe6ff,transparent:true,opacity:.25}),0.849,0.85,kz0+0.34,{ry:-Math.PI/2,noCast:true});
+  box(-2.1,-1.85,1.85,1.87,kz0,kz0+0.22,Z.oak);box(-2.08,-1.87,1.87,2.07,kz0+0.01,kz0+0.03,Z.oak);
+  add(new THREE.PlaneGeometry(0.16,0.16),new THREE.MeshBasicMaterial({color:0xfff2d0}),-1.975,1.97,kz0+0.032,{noCast:true});
+  box(kx0,kx1,0,0.06,kz0,kz0+0.015,M.plinth,{noCast:true});
+  ceilBand(KIT,KITC,2.45,Z.spot,1.0);
+  for(const [dx,dz] of [[0,0],[0.25,0.2],[-0.25,0.2],[0,-0.3]])add(new THREE.SphereGeometry(0.06,12,8),M.lamp,(KITC[0]+KITC[1])/2+dx,RH-0.12,(KITC[2]+KITC[3])/2+dz,{noCast:true});
+  add(new THREE.CylinderGeometry(0.006,0.006,0.12,4),M.alu,(KITC[0]+KITC[1])/2,RH-0.06,(KITC[2]+KITC[3])/2,{noCast:true});
+  emit({p:[(KITC[0]+KITC[1])/2-0.3,RH-0.19,(KITC[2]+KITC[3])/2-0.3],u:[0.6,0,0],v:[0,0,0.6],n:[0,-1,0],col:[30,27.5,23],g:3,zone:[kx0-0.3,kx1+0.4,kz0-0.3,kz1+0.3]});
+
+  /* ===== front hall: front door, gas boiler, water cooler ===== */
+  { const t=texLam.clone();t.needsUpdate=true;t.repeat.set((hz1-hz0+0.25)/1.2,(hx1-hx0)/1.2);
+    add(new THREE.PlaneGeometry(hz1-hz0+0.25,hx1-hx0),std({map:t,roughness:.55}),(hx0+hx1)/2,0,(hz0+hz1+0.25)/2,{rx:-Math.PI/2,rz:Math.PI/2,noCast:true}); }
+  const FD=[-0.45,0.45,2.05];      // front door in the south wall: x0,x1,top; the door sits 0.25 m deep in the wall
+  wall('+z',hz0,hx0,hx1,Z.wallW);
+  wall('-z',hz1,hx0,hx1,Z.wallW,[[FD[0],FD[1],0,FD[2]]]);
+  const HW=[11.8,0.95,13.0,2.2];   // west window: z0,y0,z1,y1
+  wall('+x',hx0,hz0,hz1,Z.wallW,[[HW[0],HW[2],HW[1],HW[3]]]);
+  wall('-x',hx1,hz0,hz1,Z.wallW,[[HDOOR[0],HDOOR[1],0,DT]]);
+  add(new THREE.PlaneGeometry(hx1-hx0,hz1-hz0),std({color:0xf3f1ec,roughness:.6}),(hx0+hx1)/2,RH-0.002,(hz0+hz1)/2,{rx:Math.PI/2,noCast:true});
+  slab('z',hz1,hz1+0.4,hx0-0.3,hx1+0.3,[[FD[0],FD[1],0,FD[2]]]);
+  // door recess: white reveals, the dark brown steel door itself
+  box(FD[0]-0.01,FD[0],0,FD[2],hz1,hz1+0.25,Z.wallW,{solid:false,noCast:true});box(FD[1],FD[1]+0.01,0,FD[2],hz1,hz1+0.25,Z.wallW,{solid:false,noCast:true});
+  box(FD[0],FD[1],FD[2],FD[2]+0.01,hz1,hz1+0.25,Z.wallW,{solid:false,noCast:true});
+  box(FD[0],FD[1],0,FD[2],hz1+0.25,hz1+0.3,Z.darkwood);
+  add(new THREE.PlaneGeometry(FD[1]-FD[0]-0.04,FD[2]-0.04),Z.door,(FD[0]+FD[1])/2,FD[2]/2,hz1+0.249,{ry:Math.PI,noCast:true});
+  box(FD[1]-0.12,FD[1]-0.04,1.0,1.02,hz1+0.21,hz1+0.25,Z.brass,{solid:false});
+  // window with a beige roller blind and a wooden panel under the sill
+  solid(hx0-0.3,hx0-0.12,HW[1],HW[3],HW[0],HW[2]);
+  winFrame(HW[0],HW[1],HW[2],HW[3],hx0-0.12,1,[(HW[0]+HW[2])/2],'x');
+  emit({p:[hx0-0.2,HW[1],HW[0]],u:[0,0,HW[2]-HW[0]],v:[0,HW[3]-HW[1],0],n:[1,0,0],sky:1,g:7,zone:[-3,9.3,11.1,13.7]});
+  for(const z of [HW[0],HW[2]])box(hx0-0.12,hx0,HW[1],HW[3],z-0.005,z+0.005,M.white,{solid:false,noCast:true});
+  box(hx0-0.12,hx0,HW[3]-0.005,HW[3],HW[0],HW[2],M.white,{solid:false,noCast:true});
+  add(new THREE.PlaneGeometry(3,2.4),PAUK_M.outside,hx0-1.2,1.5,(HW[0]+HW[2])/2,{ry:Math.PI/2,noCast:true});
+  add(new THREE.PlaneGeometry(HW[2]-HW[0]-0.1,0.4),Z.beigeBlind,hx0-0.07,HW[3]-0.26,(HW[0]+HW[2])/2,{ry:Math.PI/2,noCast:true});
+  box(hx0-0.11,hx0-0.03,HW[3]-0.08,HW[3],HW[0],HW[2],Z.beigeBlind);
+  box(hx0,hx0+0.3,0,HW[1],hz0+0.55,hz1-0.05,Z.pine);box(hx0-0.12,hx0+0.33,HW[1],HW[1]+0.03,hz0+0.5,hz1,M.pvc);
+  for(const [x,z,c,h] of [[hx0+0.15,12.2,0x2f6fe0,0.18],[hx0+0.12,12.5,0x8fd04a,0.12],[hx0+0.15,12.8,0xf2f0ea,0.1]])box(x-0.08,x+0.08,HW[1]+0.03,HW[1]+0.03+h,z-0.1,z+0.1,std({color:c,roughness:.7}));
+  // floor-standing gas boiler in the south-west corner with a flexible aluminium flue going up and into the wall
+  const BO=[-2.15,-1.4,12.85,hz1,0.85];
+  box(BO[0],BO[1],0.04,BO[4],BO[2],BO[3],M.white);box(BO[0]+0.02,BO[1]-0.02,0,0.04,BO[2]+0.02,BO[3]-0.02,M.darkgrey,{solid:false});
+  box(BO[0]+0.25,BO[0]+0.5,0.6,0.75,BO[2]-0.005,BO[2],M.darkgrey,{solid:false,noCast:true});
+  add(new THREE.CircleGeometry(0.02,10),new THREE.MeshBasicMaterial({color:0x40ff70}),BO[0]+0.55,0.68,BO[2]-0.006,{ry:Math.PI,noCast:true});
+  { const pts=[];for(let i=0;i<=20;i++){const t=i/20;pts.push(new THREE.Vector3(-1.85+Math.sin(t*Math.PI/2)*0.0,0.85+t*0.9,13.15+Math.pow(t,3)*0.3));}
+    const tube=add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,0.075,12,false),Z.flex,0,0,0);
+    for(let i=1;i<20;i+=2){const p=pts[i];add(new THREE.TorusGeometry(0.077,0.008,4,14),Z.flex,p.x,p.y,p.z,{rx:Math.PI/2,noCast:true});}
+    solid(-1.95,-1.75,0.85,1.8,13.05,hz1); }
+  // gas pipes, meter and valves near the corner
+  add(new THREE.CylinderGeometry(0.015,0.015,2.2,8),M.white,-2.55,1.25,hz1-0.04);add(new THREE.CylinderGeometry(0.015,0.015,1.1,8),M.white,-2.0,2.42,hz1-0.04,{rz:Math.PI/2});
+  box(-2.6,-2.35,1.3,1.6,hz1-0.15,hz1-0.02,std({color:0xdfe3d6,roughness:.5}));box(-2.55,-2.4,1.42,1.5,hz1-0.155,hz1-0.15,M.darkgrey,{solid:false,noCast:true});
+  add(new THREE.CylinderGeometry(0.03,0.03,0.12,10),Z.yellow,-2.48,1.15,hz1-0.06);
+  add(new THREE.CylinderGeometry(0.06,0.06,0.25,12),M.black,-2.25,1.2,hz1-0.08);solid(-2.31,-2.19,1.07,1.33,hz1-0.14,hz1-0.02);   // expansion tank
+  // small wooden chest by the hall door
+  box(0.8,1.45,0,0.78,12.95,hz1,Z.pine);box(0.8,1.45,0.78,0.8,12.93,hz1,Z.oak);
+  box(0.95,1.2,0.8,0.92,13.05,13.3,std({color:0xe8e4f0,roughness:.6}));box(1.22,1.38,0.8,0.9,13.1,13.3,Z.oak);
+  // long white wall counter along the north wall, pipes and red hoses under it, a water heater above
+  box(hx0+0.05,0.75,0.84,0.88,hz0,hz0+0.52,M.white);
+  for(const x of [hx0+0.4,-0.4,0.6])box(x-0.02,x+0.02,0,0.84,hz0+0.02,hz0+0.06,M.white);
+  for(let i=0;i<5;i++){const x=-1.8+i*0.18;add(new THREE.TorusGeometry(0.22,0.012,6,18,Math.PI),Z.redHose,x,0.35,hz0+0.12+i*0.03,{rz:Math.PI/2});}
+  add(new THREE.CylinderGeometry(0.02,0.02,3.2,8),M.white,-0.95,0.15,hz0+0.05,{rz:Math.PI/2});add(new THREE.CylinderGeometry(0.02,0.02,3.2,8),M.white,-0.95,0.6,hz0+0.08,{rz:Math.PI/2});
+  box(-1.0,-0.8,0,0.45,hz0+0.05,hz0+0.4,std({color:0x2a5ab8,roughness:.6}));   // blue filter canister
+  const wh=add(new THREE.CylinderGeometry(0.22,0.22,0.62,20),M.white,-1.1,1.75,hz0+0.24);solid(-1.32,-0.88,1.44,2.06,hz0,hz0+0.46);
+  box(-1.3,-0.9,1.52,1.98,hz0+0.4,hz0+0.47,M.black,{solid:false});
+  add(new THREE.CylinderGeometry(0.012,0.012,0.5,8),Z.steel,-0.85,1.3,hz0+0.2,{rz:0.5});
+  add(new THREE.CylinderGeometry(0.02,0.02,4.0,8),M.white,(hx0+hx1)/2,2.45,hz0+0.05,{rz:Math.PI/2});
+  // things on the counter: a black pot, a spray bottle, a bag of cat food, a big water bottle with a hand pump
+  add(new THREE.CylinderGeometry(0.13,0.12,0.18,16),M.black,-1.6,0.97,hz0+0.25);
+  add(new THREE.CylinderGeometry(0.035,0.04,0.24,10),std({color:0x6ad46a,roughness:.3,transparent:true,opacity:.8}),-0.35,1.0,hz0+0.25);
+  box(0.05,0.2,0.88,1.1,hz0+0.15,hz0+0.25,std({color:0xc03a8a,roughness:.6}));
+  add(new THREE.CylinderGeometry(0.14,0.14,0.42,18),Z.water,0.45,1.09,hz0+0.26);add(new THREE.CylinderGeometry(0.03,0.03,0.12,10),M.white,0.45,1.36,hz0+0.26);
+  box(0.43,0.47,1.4,1.45,hz0+0.26,hz0+0.36,M.white,{solid:false});solid(0.31,0.59,0.88,1.42,hz0+0.12,hz0+0.4);
+  // light wood cabinet in the corner by the doorway with the water cooler on top
+  box(0.8,1.45,0,0.8,hz0,hz0+0.55,Z.pine);box(0.8,0.81,0.4,0.42,hz0+0.15,hz0+0.4,M.alu,{solid:false,noCast:true});
+  box(1.0,1.32,0.8,1.22,hz0+0.12,hz0+0.44,M.white);
+  for(const [y,c] of [[1.05,0xd83030],[1.05,0x3060d8]])box(0.995,1.0,y,y+0.04,hz0+(c===0xd83030?0.2:0.32),hz0+(c===0xd83030?0.24:0.36),std({color:c}),{solid:false,noCast:true});
+  add(new THREE.CylinderGeometry(0.14,0.14,0.36,18),Z.water,1.16,1.42,hz0+0.28);add(new THREE.CylinderGeometry(0.05,0.14,0.08,18),Z.water,1.16,1.26,hz0+0.28);
+  solid(1.0,1.32,1.22,1.6,hz0+0.12,hz0+0.44);
+  box(hx0,hx1,0,0.06,hz1-0.015,hz1,M.plinth,{noCast:true});
+  add(new THREE.CylinderGeometry(0.1,0.1,0.02,20),M.lamp,-1.0,RH-0.01,12.4,{noCast:true});
+  emit({p:[-1.1,RH-0.025,12.3],u:[0.2,0,0],v:[0,0,0.2],n:[0,-1,0],col:[95,86,70],g:2,zone:[hx0-0.3,hx1+0.5,hz0-0.3,hz1+0.3]});
+  }
+  /* ---- ceilings: glossy stretch ceilings (they mirror the room through the reflection probe), floor and ceiling colliders ---- */
+  const ceil=(R,mat,y)=>add(new THREE.PlaneGeometry(R[1]-R[0],R[3]-R[2]),mat,(R[0]+R[1])/2,y||RH,(R[2]+R[3])/2,{rx:Math.PI/2,noCast:true});
+  const gloss=(c)=>{const m=std({color:c,roughness:.07,metalness:.45});m.envMapIntensity=1.5;return m;};
+  ceil([0,RW,0,RD],gloss(0x1a232e));ceil(LIV,gloss(0x7a5c48));ceil(KIT,gloss(0x239a3c));
+  gSolid(HB.x0,HB.x1,-0.3,0,HB.z0,HB.z1,'floor');gSolid(HB.x0,HB.x1,H,H+0.3,HB.z0,HB.z1,'ceil');
+  // outer shell, so nothing can leave the house through a gap
+  gSolid(HB.x0-0.3,HB.x0,0,H,HB.z0,HB.z1,'out');gSolid(HB.x1,HB.x1+0.3,0,H,HB.z0,HB.z1,'out');gSolid(HB.x0,HB.x1,0,H,HB.z0-0.3,HB.z0,'out');gSolid(HB.x0,HB.x1,0,H,HB.z1,HB.z1+0.3,'out');
+  HOUSE.tv=texTV;
+}
 
 /* ---------- Spider: a little jumping spider. Fuzzy body with a pattern, big glossy front eyes, pedipalps,
    8 three-segment legs (instanced) with IK. The feet are planted in the world and step when the body has
@@ -870,7 +1510,7 @@ function buildDust(){const n=Q>1?1400:Q>0?800:260;const g=new THREE.BufferGeomet
 const SPS=1.25;
 const spider=new THREE.Group();spider.scale.setScalar(SPS);scene.add(spider);
 const spBody=new THREE.Group();spider.add(spBody);
-const SKIN={black:{body:0x24222a,mark:0xff8a1f,leg:0x2c2a33,fuzz:[0.30,0.27,0.24]},red:{body:0xa3201a,mark:0x16141a,leg:0x3a1614,fuzz:[0.34,0.2,0.16]},gold:{body:0xffc840,mark:0x9a5200,leg:0xd9a520,fuzz:[0.2,0.16,0.08]}};
+const SKIN={black:{body:0x24222a,mark:0xff8a1f,leg:0x2c2a33,fuzz:[0.30,0.27,0.24],ely:0x6b3410},red:{body:0xa3201a,mark:0x16141a,leg:0x3a1614,fuzz:[0.34,0.2,0.16],ely:0x1c1216},gold:{body:0xffc840,mark:0x9a5200,leg:0xd9a520,fuzz:[0.2,0.16,0.08],ely:0xffb820}};
 const abdCv=document.createElement('canvas');abdCv.width=256;abdCv.height=256;const abdTex=new THREE.CanvasTexture(abdCv);abdTex.encoding=THREE.sRGBEncoding;abdTex.anisotropy=4;
 const hex=(c)=>'#'+('000000'+c.toString(16)).slice(-6);
 function drawAbd(body,mark){const g=abdCv.getContext('2d'),w=256,h=256;g.fillStyle=hex(body);g.fillRect(0,0,w,h);
@@ -929,9 +1569,46 @@ const LEGS=[];let legSeg=null,legJoint=null,spAbdG=null;const spPalps=[];
   spider.traverse(o=>{if(o.isMesh){o.castShadow=SHADOWS;o.receiveShadow=SHADOWS;}});
   spPalps.forEach(g=>bakeGroup(g));bakeGroup(spAbdG);bakeGroup(spBody,[spAbdG].concat(spPalps));
 })();
+/* ---------- Beetle wings (v0.3): like a May beetle, two chestnut wing covers open on the back and two long
+   membranes unfold from under them and buzz. They sit on the abdomen pivot; WING.k goes 0 (hidden) → 1 (flying). ---------- */
+const spEly=phys({color:lin(0x6b3410),roughness:.24,metalness:0,clearcoat:1,clearcoatRoughness:.1});
+const wingTex=canvasTex(256,96,(g,w,h)=>{g.clearRect(0,0,w,h);
+  const gr=g.createLinearGradient(0,0,w,0);gr.addColorStop(0,'rgba(190,140,70,0.85)');gr.addColorStop(.35,'rgba(225,200,150,0.5)');gr.addColorStop(1,'rgba(235,225,200,0.32)');
+  g.fillStyle=gr;g.beginPath();g.moveTo(2,h*.5);g.bezierCurveTo(w*.2,-h*.12,w*.8,-h*.05,w-3,h*.42);g.bezierCurveTo(w*.92,h*1.02,w*.3,h*1.12,2,h*.5);g.fill();
+  g.strokeStyle='rgba(90,55,20,0.75)';g.lineWidth=2.4;g.beginPath();g.moveTo(2,h*.5);g.bezierCurveTo(w*.3,h*.1,w*.7,h*.12,w-6,h*.42);g.stroke();
+  g.lineWidth=1.2;for(const [a,b,c] of [[.42,.5,.62],[.62,.75,.82],[.8,.9,.86],[.3,.3,.4]]){g.beginPath();g.moveTo(2,h*.5);g.quadraticCurveTo(w*.4,h*a,w*c,h*b);g.stroke();}
+  g.beginPath();g.moveTo(w*.45,h*.2);g.lineTo(w*.5,h*.86);g.moveTo(w*.68,h*.2);g.lineTo(w*.72,h*.8);g.stroke();});
+const spWingM=new THREE.MeshBasicMaterial({map:wingTex,transparent:true,side:THREE.DoubleSide,depthWrite:false,opacity:.8,color:new THREE.Color(1.5,1.4,1.2)});
+const spWingB=new THREE.MeshBasicMaterial({map:wingTex,transparent:true,side:THREE.DoubleSide,depthWrite:false,opacity:.2,color:new THREE.Color(1.5,1.4,1.2)});
+const WING={k:0,t:0,ely:[],mem:[],root:null};
+(function buildWings(){
+  const root=new THREE.Group();root.position.set(0,0.0098,-0.0018);spAbdG.add(root);WING.root=root;
+  // wing cover: a quarter of an ellipsoid shell a bit bigger than the abdomen, hinged at its front end
+  const NU=14,NV=8,pos=[],idx=[],uv=[];
+  for(let i=0;i<=NU;i++)for(let j=0;j<=NV;j++){const u=i/NU,a=j/NV*1.75,r=Math.sqrt(Math.max(0,1-Math.pow(2*u-1,2)));
+    pos.push(Math.sin(a)*r*0.0136,(Math.cos(a)*r-0.62)*0.0122,0.002-u*0.0335);uv.push(u,j/NV);}
+  for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const a=i*(NV+1)+j,b=a+NV+1;idx.push(a,b,a+1,b,b+1,a+1);}
+  const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));eg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));eg.setIndex(idx);eg.computeVertexNormals();
+  const wg=new THREE.PlaneGeometry(0.05,0.019);wg.translate(0.025,-0.003,0);wg.rotateX(-Math.PI/2);
+  for(const sd of [1,-1]){
+    const e=new THREE.Group();e.scale.x=sd;root.add(e);const em=new THREE.Mesh(eg,spEly);em.material.side=THREE.DoubleSide;em.castShadow=SHADOWS;em.frustumCulled=false;e.add(em);WING.ely.push(e);
+    const m=new THREE.Group();m.position.set(sd*0.0028,0.0012,-0.0035);m.scale.x=sd;root.add(m);
+    const live=new THREE.Group();const lw=new THREE.Mesh(wg,spWingM);lw.frustumCulled=false;live.add(lw);m.add(live);
+    const blur=[];for(const a of [0.95,0.35,-0.45]){const b=new THREE.Mesh(wg,spWingB);b.rotation.z=a;b.frustumCulled=false;m.add(b);blur.push(b);}
+    WING.mem.push({g:m,live,blur});}
+  root.visible=false;
+})();
+function animWings(dt,fly,spd){
+  WING.k+=((fly?1:0)-WING.k)*Math.min(1,dt*(fly?9:6));WING.t+=dt;const k=WING.k;
+  WING.root.visible=k>0.02;if(!WING.root.visible)return;
+  const o=clamp(k*1.6,0,1),e=o*o*(3-2*o),w=clamp((k-0.3)/0.7,0,1);
+  for(const g of WING.ely){const sd=Math.sign(g.scale.x);g.rotation.set(0.7*e,-sd*0.85*e,sd*0.55*e);const s=0.45+0.55*e;g.scale.set(sd*s,s,s);}
+  const hz=70+Math.min(1,(spd||0)/2.4)*30,a=0.25+Math.sin(WING.t*hz)*0.78;
+  for(const m of WING.mem){m.g.visible=w>0.01;m.g.scale.set(Math.sign(m.g.scale.x)*Math.max(0.05,w),1,Math.max(0.3,w));m.g.rotation.y=Math.sign(m.g.scale.x)*(0.2*w+(1-w)*1.2);m.live.rotation.z=a*w;for(const b of m.blur)b.visible=w>0.8;}
+}
 const _c1=new THREE.Color(),_c2=new THREE.Color();
 function setSkin(){const k=(S.skin==='gold'&&!S.secret)?'black':S.skin;const sk=SKIN[k]||SKIN.black;const gold=k==='gold';
-  spMat.color.copy(lin(sk.body));spMark.color.copy(lin(sk.mark));drawAbd(sk.body,sk.mark);
+  spMat.color.copy(lin(sk.body));spMark.color.copy(lin(sk.mark));drawAbd(sk.body,sk.mark);spEly.color.copy(lin(sk.ely));spEly.metalness=gold?0.9:0;
   for(const m of [spMat,spAbd,spLeg,spMark]){m.metalness=gold?0.85:0;m.roughness=gold?0.28:0.6;if(m.userData.fuzz)m.userData.fuzz.set(sk.fuzz[0],sk.fuzz[1],sk.fuzz[2],2.2);}
   // legs: dark thighs, lighter shins, tinted toes; knees in the mark colour
   const leg=lin(sk.leg),mk=lin(sk.mark);
@@ -997,10 +1674,10 @@ blob.renderOrder=2;scene.add(blob);
 
 /* ---------- Spider movement on any surface ---------- */
 const START={p:V3(2.75,0.006,2.35),f:V3(0,0,-1)};
-const SP={p:V3(),n:V3(0,1,0),f:V3(0,0,-1),mode:'surf',v:V3(),zipP:V3(),zipN:V3(),zipSpd:0,hp:3,inv:0,held:null,pitch:-0.28,safe:false,inPack:false,healT:0,airT:0};
+const SP={p:V3(),n:V3(0,1,0),f:V3(0,0,-1),mode:'surf',v:V3(),zipP:V3(),zipN:V3(),zipSpd:0,hp:3,inv:0,held:null,pitch:-0.28,safe:false,inPack:false,healT:0,airT:0,wing:1,pressT:0,flown:false};
 const spQ=new THREE.Quaternion();
 const _m4=new THREE.Matrix4(),_x=new THREE.Vector3(),_tq=new THREE.Quaternion(),_v=new THREE.Vector3(),_v2=new THREE.Vector3(),_neg=new THREE.Vector3();
-function resetSpider(){SP.p.copy(START.p);SP.n.set(0,1,0);SP.f.copy(START.f);SP.mode='surf';SP.v.set(0,0,0);SP.hp=3;SP.inv=0;SP.held=null;SP.pitch=-0.28;
+function resetSpider(){SP.p.copy(START.p);SP.n.set(0,1,0);SP.f.copy(START.f);SP.mode='surf';SP.v.set(0,0,0);SP.hp=3;SP.inv=0;SP.held=null;SP.pitch=-0.28;SP.wing=1;SP.pressT=0;WING.k=0;
   orientTarget();spQ.copy(_tq);camSnap=true;legSnap=true;}
 function orientTarget(){_x.crossVectors(SP.n,SP.f).normalize();_m4.makeBasis(_x,SP.n,SP.f);_tq.setFromRotationMatrix(_m4);return _tq;}
 function surfTo(n,p){ // switch to a new surface: rotate heading with the surface
@@ -1010,6 +1687,16 @@ function surfTo(n,p){ // switch to a new surface: rotate heading with the surfac
   SP.f.addScaledVector(SP.n,-SP.f.dot(SP.n));if(SP.f.lengthSq()<1e-6){SP.f.set(1,0,0).addScaledVector(SP.n,-SP.n.x);}SP.f.normalize();
   SP.mode='surf';}
 const SPEED=0.42,RUN=0.85;
+/* Flight, the «Плавный» mode of «Муха» in real metres: the body glides toward the stick velocity with a soft lag (a little
+   drift in turns), up/down answers faster, boost speeds it up, bumps only knock. Wings get tired while the cat hunts. */
+const FLY={spd:1.05,up:0.8,boost:2.3,grip:2.0,r:0.018,drain:1/14,rest:1/4};
+let wingLimit=false;
+function takeOff(){if(SP.mode==='fly'||SP.mode==='zip')return;
+  if(wingLimit&&SP.wing<0.15){toast('Крылья устали. Посиди немного');return;}
+  if(SP.mode==='surf'){SP.p.addScaledVector(SP.n,0.022);SP.v.copy(SP.n).multiplyScalar(0.55);if(SP.n.y>-0.3)SP.v.y+=0.25;}
+  SP.mode='fly';SP.airT=0;SP.pressT=0;sfx('wing');
+  if(!SP.flown){SP.flown=true;toast(COARSE?'Полёт! Левый круг — вверх-вниз и поворот, правый — вперёд и вбок':'Полёт! W/S — вверх и вниз, A/D — поворот, стрелки — вперёд и вбок');}}
+function foldWings(){if(SP.mode!=='fly')return;SP.mode='air';SP.airT=0;sfx('fold');}
 let moveAmt=0;
 function stepSpider(dt,inp){
   // heading: look left/right turns the spider around its own up
@@ -1017,7 +1704,28 @@ function stepSpider(dt,inp){
   SP.pitch=clamp(SP.pitch-inp.pitch,-1.2,1.0);
   if(SP.inv>0)SP.inv-=dt;
   let moved=0;
-  if(SP.mode==='surf'){
+  // wings: F (or the button) any time; Space in the air opens them, Space in flight folds them
+  if(inp.fly||(inp.jump&&SP.mode!=='surf'&&SP.mode!=='zip')){if(SP.mode==='fly')foldWings();else takeOff();inp.jump=false;}
+  if(SP.mode==='fly'&&wingLimit){SP.wing=Math.max(0,SP.wing-dt*FLY.drain*(inp.boost?1.7:1));if(SP.wing<=0){foldWings();toast('Крылья устали! Садись и отдохни');}}
+  else if(SP.mode==='surf')SP.wing=Math.min(1,SP.wing+dt*FLY.rest);
+  if(SP.mode==='fly'){
+    SP.airT+=dt;
+    _qq.setFromUnitVectors(SP.n,UP);_tq.identity().slerp(_qq,Math.min(1,dt*7));SP.n.applyQuaternion(_tq).normalize();SP.f.applyQuaternion(_tq);SP.f.addScaledVector(SP.n,-SP.f.dot(SP.n)).normalize();
+    const b=inp.boost?FLY.boost:1;
+    _b.set(SP.f.x,0,SP.f.z);if(_b.lengthSq()<1e-6)_b.set(0,0,-1);_b.normalize();_x.crossVectors(_b,UP);
+    _v.copy(_b).multiplyScalar((inp.fwd||0)*FLY.spd*b).addScaledVector(_x,(inp.side||0)*FLY.spd*b);_v.y=(inp.up||0)*FLY.up*Math.sqrt(b);
+    const kh=1-Math.exp(-dt*FLY.grip*(inp.boost?0.8:1)),kv=1-Math.exp(-dt*3.5);
+    SP.v.x+=(_v.x-SP.v.x)*kh;SP.v.z+=(_v.z-SP.v.z)*kh;SP.v.y+=(_v.y-SP.v.y)*kv;
+    // move in small steps so a fast beetle never passes through a thin shelf
+    const dist=SP.v.length()*dt,ns=clamp(Math.ceil(dist/0.012),1,14);let hit=false;_a.set(0,0,0);
+    for(let i=0;i<ns;i++){SP.p.addScaledVector(SP.v,dt/ns);const nr=sphereResolve(SP.p,FLY.r);
+      if(nr.lengthSq()>0){nr.normalize();const vn=SP.v.dot(nr);if(vn<0){if(-vn>0.9)sfx('tap');SP.v.addScaledVector(nr,-vn*1.12);}hit=true;_a.copy(nr);}}
+    // to land, fly into a surface and keep pushing for a moment
+    if(hit&&_v.dot(_a)<-0.3){SP.pressT+=dt;
+      if(SP.pressT>0.22){_neg.copy(_a).negate();if(castRay(SP.p,_neg,0.08)){surfTo(HIT.n.clone(),HIT.p.clone());SP.v.set(0,0,0);sfx('land');}SP.pressT=0;}}
+    else SP.pressT=Math.max(0,SP.pressT-dt*2);
+  }
+  else if(SP.mode==='surf'){
     _x.crossVectors(SP.f,SP.n);                          // right
     _v.copy(SP.f).multiplyScalar(inp.my).addScaledVector(_x,inp.mx);
     let l=_v.length();if(l>1){_v.divideScalar(l);l=1;}
@@ -1063,13 +1771,18 @@ function stepSpider(dt,inp){
       _qq.setFromUnitVectors(SP.n,SP.zipN);_tq.identity().slerp(_qq,Math.min(1,dt*6));SP.n.applyQuaternion(_tq).normalize();SP.f.applyQuaternion(_tq);SP.f.addScaledVector(SP.n,-SP.f.dot(SP.n)).normalize();}
   }
   // out of the room (should not happen): back to the rug
-  if(SP.p.x<-0.4||SP.p.x>W+0.4||SP.p.z<-0.4||SP.p.z>D+0.4||SP.p.y<-0.3||SP.p.y>H+0.3){resetPos();}
+  if(SP.p.x<HB.x0-0.2||SP.p.x>HB.x1+0.2||SP.p.z<HB.z0-0.2||SP.p.z>HB.z1+0.2||SP.p.y<-0.3||SP.p.y>H+0.3){resetPos();}
   moveAmt=lerp(moveAmt,clamp(moved/dt/SPEED,0,1.6),Math.min(1,dt*10));
   gaitPh+=moved/0.05;
   // pose
-  orientTarget();spQ.slerp(_tq,Math.min(1,dt*(SP.mode==='surf'?16:8)));
+  orientTarget();
+  if(SP.mode==='fly'){ // lean: speed tips the nose down, turning and side drift bank the body
+    _b.set(SP.f.x,0,SP.f.z).normalize();const vf=SP.v.dot(_b),vr=SP.v.x*-_b.z+SP.v.z*_b.x;
+    flyLean.x+=(clamp(vf*0.28,-0.5,0.5)-flyLean.x)*Math.min(1,dt*6);flyLean.z+=(clamp(spYawR*0.16+vr*0.3,-0.6,0.6)-flyLean.z)*Math.min(1,dt*6);
+    _qq.setFromEuler(_fe.set(flyLean.x+Math.sin(spT*2.3)*0.03,0,flyLean.z,'YXZ'));_tq.multiply(_qq);}
+  spQ.slerp(_tq,Math.min(1,dt*(SP.mode==='surf'?16:8)));
   spider.position.copy(SP.p);spider.quaternion.copy(spQ);
-  animLegs(dt,SP.mode!=='surf',inp.yaw);
+  animLegs(dt,SP.mode!=='surf',inp.yaw);animWings(dt,SP.mode==='fly',SP.v.length());
   spider.visible=!(SP.inv>0&&Math.floor(SP.inv*12)%2===0);
   // blob shadow on the surface
   if(SP.mode==='surf'){blob.visible=true;blob.position.copy(SP.p).addScaledVector(SP.n,0.0012);_qq.setFromUnitVectors(V3(0,0,1),SP.n);blob.quaternion.copy(_qq);}
@@ -1077,6 +1790,7 @@ function stepSpider(dt,inp){
   SP.safe=onRug(SP.p)&&SP.mode==='surf';
   SP.inPack=inPack(SP.p);
 }
+const flyLean={x:0,z:0},_fe=new THREE.Euler();
 function resetPos(){SP.p.copy(START.p);SP.n.set(0,1,0);SP.f.copy(START.f);SP.mode='surf';SP.v.set(0,0,0);camSnap=true;legSnap=true;toast('Паук вернулся на ковёр');}
 
 /* ---------- Camera: behind the spider, «up» follows the surface ---------- */
@@ -1100,6 +1814,7 @@ function updCamera(dt){
   // never let the smoothed camera sit behind a wall
   _v.subVectors(CAM.pos,_piv);const l=_v.length();if(l>1e-4){_v.divideScalar(l);if(castRay(_piv,_v,l+0.01))CAM.pos.copy(_piv).addScaledVector(_v,Math.max(0.02,HIT.t-0.012));}
   camera.position.copy(CAM.pos);
+  const fv=72+(SP.mode==='fly'?Math.min(10,SP.v.length()*4.5):0);if(Math.abs(camera.fov-fv)>0.05){camera.fov+=(fv-camera.fov)*Math.min(1,dt*4);camera.updateProjectionMatrix();}
   _m4.lookAt(CAM.pos,_v2.copy(CAM.pos).add(CAM.aim),CAM.up);camera.quaternion.setFromRotationMatrix(_m4);
 }
 
@@ -1192,7 +1907,12 @@ function updItems(dt){
 /* ---------- Flies ---------- */
 const FLY_SPOTS=[[0.95,1.75,-0.17],[3.55,1.5,-0.17],[2.3,1.62,0.12],[2.35,2.42,2.05],[4.42,2.3,0.45],[4.2,0.09,3.0],[2.55,0.16,0.35],[2.95,1.55,3.95],
   [0.12,1.45,1.9],[0.18,2.2,3.5],[0.3,2.5,3.8],[1.4,0.12,3.55],[4.6,1.85,3.0],[3.9,1.05,-0.05]];
-const FLIES=[];let flyEaten=0;
+// flies in the rest of the house («Муха» coordinates + offset): bedroom, corridor, living room, kitchen, front hall
+const FLY_HOUSE=[[0.32,1.0,0.75],[1.1,0.95,0.05],[2.75,0.55,0.3],[2.6,0.82,3.05],[0.7,2.54,3.7],[3.0,1.2,6.8],
+  [3.6,0.42,11.95],[5.25,2.12,8.5],[8.4,0.66,12.6],[6.4,0.62,11.8],[5.1,2.28,10.75],[7.6,0.4,9.4],
+  [-1.4,0.92,8.8],[-2.3,1.0,9.75],[0.25,1.05,10.85],[1.2,1.98,8.1],
+  [-1.6,1.2,11.62],[0,1.0,13.58],[-1.85,1.95,13.2],[1.12,1.72,11.63]].map(s=>[s[0]+HOX,s[1],s[2]+HOZ]);
+const FLIES=[];let flyEaten=0,flyGoal=14;
 const flyBody=std({color:0x1a2a3a,roughness:.22,metalness:.75}),flyLeg=flyBody;let flyWing=null;
 const flyEye=std({color:0x9a1c10,roughness:.2});
 const flyWingTex=canvasTex(64,32,(g,w,h)=>{g.clearRect(0,0,w,h);g.fillStyle='rgba(215,232,255,0.55)';g.beginPath();g.ellipse(w*0.5,h*0.5,w*0.48,h*0.42,0,0,7);g.fill();g.strokeStyle='rgba(60,70,90,0.7)';g.lineWidth=1;
@@ -1208,8 +1928,10 @@ function makeFly(gold){if(!flyWing)flyWing=new THREE.MeshBasicMaterial({map:flyW
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:texGlow,color:gold?0xffd060:0xfff4c0,transparent:true,opacity:gold?.8:.28,depthWrite:false}));glow.scale.set(0.05,0.05,1);g.add(glow);
   bakeGroup(g,[w1,w2]);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);return g;}
 function buildFlies(){FLY_SPOTS.forEach((s,i)=>FLIES.push({home:V3(s[0],s[1],s[2]),pos:V3(),mesh:makeFly(false),ph:i*1.7,eaten:false,pull:false}));
+  FLY_HOUSE.forEach((s,i)=>FLIES.push({home:V3(s[0],s[1],s[2]),pos:V3(),mesh:makeFly(false),ph:i*2.3+1,eaten:false,pull:false,house:true}));
   const P=PACK;FLIES.push({home:V3((P.x0+P.x1)/2,P.y0+0.08,(P.z0+P.z1)/2),pos:V3(),mesh:makeFly(true),ph:0,eaten:false,pull:false,gold:true});}
-function resetFlies(){flyEaten=0;FLIES.forEach(f=>{f.eaten=false;f.pull=false;f.mesh.visible=true;f.mesh.scale.setScalar(f.gold?1.6:1);});}
+function resetFlies(){flyEaten=0;const all=mode!=='hunt';flyGoal=all?FLY_SPOTS.length+FLY_HOUSE.length:FLY_SPOTS.length;
+  FLIES.forEach(f=>{f.eaten=!!f.house&&!all;f.pull=false;f.mesh.visible=!f.eaten;f.mesh.scale.setScalar(f.gold?1.6:1);});}
 function updFlies(dt,t){
   const sp=_a.copy(SP.p).addScaledVector(SP.n,0.015);
   for(const f of FLIES){if(f.eaten)continue;
@@ -1628,10 +2350,14 @@ function perfTick(raw,inMenu){
 }
 
 /* ---------- Sound: tiny WebAudio synth, no files ---------- */
-let AC=null,buzzG=null,master=null;
+let AC=null,buzzG=null,master=null,wingG=null,wingO=null,wingF=null;
 function audioInit(){if(AC||S.snd==='0')return;try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=0.7;master.connect(AC.destination);
   const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=190;const lfo=AC.createOscillator();lfo.frequency.value=23;const lg=AC.createGain();lg.gain.value=25;lfo.connect(lg);lg.connect(o.frequency);
-  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=900;f.Q.value=1.2;buzzG=AC.createGain();buzzG.gain.value=0;o.connect(f);f.connect(buzzG);buzzG.connect(master);o.start();lfo.start();}catch(e){AC=null;}}
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=900;f.Q.value=1.2;buzzG=AC.createGain();buzzG.gain.value=0;o.connect(f);f.connect(buzzG);buzzG.connect(master);o.start();lfo.start();
+  // the beetle's own wings: a low drone with a fast flutter, louder and higher with speed
+  wingO=AC.createOscillator();wingO.type='sawtooth';wingO.frequency.value=92;const wl=AC.createOscillator();wl.type='square';wl.frequency.value=46;const wlg=AC.createGain();wlg.gain.value=14;wl.connect(wlg);wlg.connect(wingO.frequency);
+  const wo2=AC.createOscillator();wo2.type='triangle';wo2.frequency.value=184;wingF=AC.createBiquadFilter();wingF.type='lowpass';wingF.frequency.value=650;wingF.Q.value=0.8;wingG=AC.createGain();wingG.gain.value=0;
+  wingO.connect(wingF);wo2.connect(wingF);wingF.connect(wingG);wingG.connect(master);wingO.start();wl.start();wo2.start();}catch(e){AC=null;}}
 function env(g,t0,a,peak,dur){g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(peak,t0+a);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);}
 function tone(f0,f1,dur,type,vol,delay){if(!AC)return;const t0=AC.currentTime+(delay||0);const o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f0,t0);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur);env(g,t0,0.01,vol,dur);o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dur+0.05);}
 let noiseBuf=null;
@@ -1641,6 +2367,8 @@ function noise(dur,f0,f1,q,vol,type){if(!AC)return;if(!noiseBuf){noiseBuf=AC.cre
 function sfx(n){if(!AC)return;switch(n){
   case 'jump':tone(500,900,0.09,'triangle',0.05);break;
   case 'land':noise(0.06,900,400,1,0.08,'lowpass');break;
+  case 'wing':noise(0.12,1800,3800,1.5,0.1);tone(70,110,0.18,'sawtooth',0.05);break;
+  case 'fold':noise(0.1,3200,1200,1.5,0.08);break;
   case 'web':noise(0.16,4200,700,2,0.18);tone(1400,500,0.12,'sine',0.03);break;
   case 'grab':tone(800,1300,0.08,'triangle',0.06);break;
   case 'tap':noise(0.05,2500,1500,2,0.1);break;
@@ -1709,19 +2437,20 @@ function hitSpider(){if(SP.inv>0)return;SP.hp--;SP.inv=1.8;sfx('hurt');
 function eatFly(f){f.eaten=true;f.pull=false;f.mesh.visible=false;sfx('eat');
   if(f.gold){SP.hp=Math.min(3,SP.hp+1);toast('Золотая муха! +1 ♥');return;}
   flyEaten++;
-  if(flyEaten>=FLY_SPOTS.length){if(mode==='hunt')setTimeout(()=>endGame(true),300);else toast('Все мухи пойманы!');}
-  else toast('Муха поймана: '+flyEaten+' из '+FLY_SPOTS.length);}
+  if(flyEaten>=flyGoal){if(mode!=='free')setTimeout(()=>endGame(true),300);else toast('Все мухи пойманы!');}
+  else toast('Муха поймана: '+flyEaten+' из '+flyGoal);}
 
 /* ---------- Input: keyboard + mouse, touch, gamepad ---------- */
 const keys=new Set();
-const IN={lookX:0,lookY:0,zip:false,pull:false,jump:false,runT:false};
+const IN={lookX:0,lookY:0,zip:false,pull:false,jump:false,runT:false,fly:false,kUp:0,kYaw:0,kFwd:0,kSide:0};
 addEventListener('keydown',e=>{if(e.repeat)return;keys.add(e.code);
   if(!running)return;
   if(e.code==='Space'){IN.jump=true;e.preventDefault();}
-  if(e.code==='KeyQ')IN.zip=true;if(e.code==='KeyE'||e.code==='KeyF')IN.pull=true;
+  if(e.code==='KeyQ')IN.zip=true;if(e.code==='KeyE')IN.pull=true;if(e.code==='KeyF')IN.fly=true;
+  if(e.code.startsWith('Arrow'))e.preventDefault();
   if(e.code==='KeyR')resetPos();
   if(e.code==='Escape'||e.code==='KeyP'){if(!paused)pause();}});
-addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
 const cv=renderer.domElement;
 let locked=false;
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;if(!locked&&running&&!paused&&!COARSE)pause();});
@@ -1739,29 +2468,47 @@ addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifie
 function endTouch(e){for(const t of e.changedTouches){if(t.identifier===stick.id){stick.id=null;stick.x=stick.y=0;knob.style.transform='';}if(t.identifier===look.id)look.id=null;}}
 addEventListener('touchend',endTouch);addEventListener('touchcancel',endTouch);
 const look={id:null,x:0,y:0};
+// second stick, shown only in flight: forward / sideways, like the right stick of a drone remote
+const stickR={id:null,x:0,y:0,cx:0,cy:0};const stREl=$('stR'),knobR=stREl.querySelector('i');
+function moveStickR(t){let dx=t.clientX-stickR.cx,dy=t.clientY-stickR.cy;const l=Math.hypot(dx,dy),R=58;if(l>R){dx*=R/l;dy*=R/l;}stickR.x=dx/R;stickR.y=dy/R;knobR.style.transform=`translate(${dx}px,${dy}px)`;}
+stREl.addEventListener('touchstart',e=>{audioInit();const t=e.changedTouches[0];const r=stREl.getBoundingClientRect();stickR.id=t.identifier;stickR.cx=r.left+r.width/2;stickR.cy=r.top+r.height/2;moveStickR(t);e.preventDefault();e.stopPropagation();},{passive:false});
+addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===stickR.id)moveStickR(t);},{passive:false});
+function endTouchR(e){for(const t of e.changedTouches)if(t.identifier===stickR.id){stickR.id=null;stickR.x=stickR.y=0;knobR.style.transform='';}}
+addEventListener('touchend',endTouchR);addEventListener('touchcancel',endTouchR);
 $('lookPad').addEventListener('touchstart',e=>{audioInit();const t=e.changedTouches[0];look.id=t.identifier;look.x=t.clientX;look.y=t.clientY;e.preventDefault();},{passive:false});
 const tbtn=(id,fn)=>$(id).addEventListener('touchstart',e=>{audioInit();fn();e.preventDefault();e.stopPropagation();},{passive:false});
-tbtn('bZip',()=>IN.zip=true);tbtn('bPull',()=>IN.pull=true);tbtn('bJump',()=>IN.jump=true);
+tbtn('bZip',()=>IN.zip=true);tbtn('bPull',()=>IN.pull=true);tbtn('bJump',()=>IN.jump=true);tbtn('bFly',()=>IN.fly=true);
 tbtn('bRun',()=>{IN.runT=!IN.runT;$('bRun').classList.toggle('on',IN.runT);});
 tbtn('bPause',()=>pause());$('bPause').onclick=()=>pause();
 let padPrev=[];
-function readPad(dt,inp){const ps=navigator.getGamepads?navigator.getGamepads():[];let p=null;for(const q of ps)if(q){p=q;break;}if(!p)return;
+function readPad(dt,inp,fly){const ps=navigator.getGamepads?navigator.getGamepads():[];let p=null;for(const q of ps)if(q){p=q;break;}if(!p)return;
   const dz=v=>Math.abs(v)<0.15?0:v;
-  if(dz(p.axes[0])||dz(p.axes[1])){inp.mx=dz(p.axes[0]);inp.my=-dz(p.axes[1]);}
-  inp.yaw+=dz(p.axes[2]||0)*dt*2.8*S.sens;inp.pitch+=dz(p.axes[3]||0)*dt*2.2*S.sens;
+  if(fly){ // like a drone remote: left stick = up/down and turn, right stick = forward and sideways
+    if(dz(p.axes[0])||dz(p.axes[1])){inp.fyaw=dz(p.axes[0]);inp.up=-dz(p.axes[1]);}
+    if(dz(p.axes[2]||0)||dz(p.axes[3]||0)){inp.side=dz(p.axes[2]||0);inp.fwd=-dz(p.axes[3]||0);}}
+  else{if(dz(p.axes[0])||dz(p.axes[1])){inp.mx=dz(p.axes[0]);inp.my=-dz(p.axes[1]);}
+    inp.yaw+=dz(p.axes[2]||0)*dt*2.8*S.sens;inp.pitch+=dz(p.axes[3]||0)*dt*2.2*S.sens;}
   const b=i=>p.buttons[i]&&p.buttons[i].pressed,e=i=>b(i)&&!padPrev[i];
-  if(e(0))IN.jump=true;if(e(7)||e(5))IN.zip=true;if(e(6)||e(4)||e(2))IN.pull=true;if(b(1)||b(10))inp.run=true;if(e(9))pause();
+  if(e(0))IN.jump=true;if(e(3))IN.fly=true;if(e(7)||e(5))IN.zip=true;if(e(6)||e(4)||e(2))IN.pull=true;if(b(1)||b(10))inp.run=true;if(e(9))pause();
   padPrev=p.buttons.map(x=>x.pressed);}
 function readInput(dt){
-  const inp={mx:0,my:0,run:false,jump:false,yaw:0,pitch:0};
-  inp.my=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
-  inp.mx=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);
-  if(keys.has('ArrowLeft'))inp.yaw-=dt*2.2;if(keys.has('ArrowRight'))inp.yaw+=dt*2.2;
+  const inp={mx:0,my:0,run:false,jump:false,yaw:0,pitch:0,up:0,fyaw:0,fwd:0,side:0,boost:false,fly:false};
+  const fly=SP.mode==='fly',k=c=>keys.has(c)?1:0;
   inp.run=keys.has('ShiftLeft')||keys.has('ShiftRight')||IN.runT;
-  if(stick.id!==null){inp.mx=stick.x;inp.my=-stick.y;if(Math.hypot(stick.x,stick.y)>0.95&&!COARSE)inp.run=true;}
-  const k=0.0026*S.sens;inp.yaw+=IN.lookX*k;inp.pitch+=IN.lookY*k;IN.lookX=IN.lookY=0;
-  readPad(dt,inp);
-  inp.jump=IN.jump;IN.jump=false;
+  if(fly){ // the controls of «Муха»: W/S up and down, A/D turn, arrows forward / back / sideways, Shift faster
+    const sm=1-Math.exp(-dt*8);
+    IN.kUp+=(k('KeyW')-k('KeyS')-IN.kUp)*sm;IN.kYaw+=(k('KeyD')-k('KeyA')-IN.kYaw)*sm;IN.kFwd+=(k('ArrowUp')-k('ArrowDown')-IN.kFwd)*sm;IN.kSide+=(k('ArrowRight')-k('ArrowLeft')-IN.kSide)*sm;
+    inp.up=IN.kUp;inp.fyaw=IN.kYaw;inp.fwd=IN.kFwd;inp.side=IN.kSide;
+    if(stick.id!==null){inp.fyaw=stick.x;inp.up=-stick.y;}
+    if(stickR.id!==null){inp.side=stickR.x;inp.fwd=-stickR.y;}
+  }else{IN.kUp=IN.kYaw=IN.kFwd=IN.kSide=0;
+    inp.my=(k('KeyW')||k('ArrowUp'))-(k('KeyS')||k('ArrowDown'));inp.mx=k('KeyD')-k('KeyA');
+    if(keys.has('ArrowLeft'))inp.yaw-=dt*2.2;if(keys.has('ArrowRight'))inp.yaw+=dt*2.2;
+    if(stick.id!==null){inp.mx=stick.x;inp.my=-stick.y;if(Math.hypot(stick.x,stick.y)>0.95&&!COARSE)inp.run=true;}}
+  const kk=0.0026*S.sens;inp.yaw+=IN.lookX*kk;inp.pitch+=IN.lookY*kk;IN.lookX=IN.lookY=0;
+  readPad(dt,inp,fly);
+  if(fly){const dzn=v=>Math.abs(v)<0.08?0:v;inp.yaw+=dzn(inp.fyaw)*Math.abs(inp.fyaw)*1.9*dt+dzn(inp.fyaw)*0.5*dt;inp.boost=inp.run;}
+  inp.jump=IN.jump;IN.jump=false;inp.fly=IN.fly;IN.fly=false;
   return inp;}
 
 /* ---------- UI screens ---------- */
@@ -1773,22 +2520,26 @@ function menu(){running=false;paused=false;show('sMenu');$('hud').hidden=true;$(
   $('secretBadge').hidden=!S.secret;
   const tl=$('taskList');tl.innerHTML='';
   const card=(tag,title,txt,best,fn)=>{const b=document.createElement('button');b.className='task';b.innerHTML=`<span class="tag">${tag}</span><b>${title}</b><span>${txt}</span>${best?`<span class="best">${best}</span>`:''}`;b.onclick=fn;tl.appendChild(b);};
-  card('С КОТОМ · 3 ♥','Охота на мух','Поймай все 14 мух в комнате. Кот охотится на тебя, прячься выше, под кроватью или на ковре.',S.best?'Лучшее время: '+fmt(S.best):'',()=>startGame('hunt'));
-  card('БЕЗ КОТА','Прогулка','Исследуй комнату: стены, потолок, шкаф, стол. Найди секретную зону.','',()=>startGame('free'));}
-function startGame(m){audioInit();mode=m;catOn=m==='hunt';
+  card('С КОТОМ · 3 ♥','Охота на мух','Поймай все 14 мух в детской. Кот охотится на тебя: прячься выше, под кроватью или на ковре. Крылья помогут, но быстро устают.',S.best?'Лучшее время: '+fmt(S.best):'',()=>startGame('hunt'));
+  card('БЕЗ КОТА · ВЕСЬ ДОМ','Жук в доме','Взлетай как майский жук и облети весь дом: спальня, коридор, гостиная, кухня и прихожая. Поймай все '+(FLY_SPOTS.length+FLY_HOUSE.length)+' мух.',S.bestH?'Лучшее время: '+fmt(S.bestH):'',()=>startGame('house'));
+  card('БЕЗ КОТА','Прогулка','Гуляй и летай где хочешь, без времени. Найди секретную зону.','',()=>startGame('free'));}
+function startGame(m){audioInit();mode=m;catOn=m==='hunt';wingLimit=m==='hunt';SP.flown=false;
   resetSpider();resetFlies();resetCat();resetItems();tGame=0;webs.length=0;
   running=true;paused=false;show(null);$('hud').hidden=false;$('touch').hidden=!COARSE;
-  toast(m==='hunt'?'Лови мух! Кот где-то рядом…':'Прогулка: кота нет, ищи секрет');
+  toast(m==='hunt'?'Лови мух! Кот где-то рядом…':m==='house'?'Дверь открыта. Взлетай: '+(COARSE?'кнопка ВЗЛЁТ':'клавиша F или дважды пробел'):'Прогулка: кота нет. Взлететь — '+(COARSE?'кнопка ВЗЛЁТ':'F или дважды пробел'));
   if(!COARSE&&cv.requestPointerLock)cv.requestPointerLock();}
-function pause(){if(!running)return;paused=true;show('sPause');if(locked)document.exitPointerLock();}
+function pause(){if(!running)return;paused=true;show('sPause');if(locked)document.exitPointerLock();if(wingG)wingG.gain.value=0;if(buzzG)buzzG.gain.value=0;}
 function resume(){paused=false;show(null);if(!COARSE&&cv.requestPointerLock)cv.requestPointerLock();}
 function endGame(win){if(!running)return;running=false;if(locked)document.exitPointerLock();$('hud').hidden=true;$('touch').hidden=true;catMsg('');
   show('sRes');
-  if(win){sfx('win');const t=tGame;const stars=(t<240&&SP.hp===3)?3:(t<420||SP.hp>=2)?2:1;
+  if(win&&mode==='house'){sfx('win');const t=tGame;const stars=t<300?3:t<540?2:1;if(!S.bestH||t<S.bestH){S.bestH=t;save();}
+    $('rTitle').textContent='Весь дом облетел!';$('rStars').innerHTML='★'.repeat(stars)+'<i>'+'★'.repeat(3-stars)+'</i>';$('rVal').textContent=fmt(t);
+    $('rText').textContent='Все '+flyGoal+' мух пойманы. Лучшее время: '+fmt(S.bestH)+'. Три звезды дают за время меньше 5 минут.';}
+  else if(win){sfx('win');const t=tGame;const stars=(t<240&&SP.hp===3)?3:(t<420||SP.hp>=2)?2:1;
     if(!S.best||t<S.best){S.best=t;save();}
     $('rTitle').textContent='Все мухи пойманы!';$('rStars').innerHTML='★'.repeat(stars)+'<i>'+'★'.repeat(3-stars)+'</i>';$('rVal').textContent=fmt(t);
     $('rText').textContent='Сердец осталось: '+SP.hp+'. Лучшее время: '+fmt(S.best)+'.'+(S.secret?'':' А секретную зону ты нашёл? Посмотри внимательно на рюкзак.');}
-  else{sfx('lose');$('rTitle').textContent='Кот поймал паука';$('rStars').innerHTML='<i>★★★</i>';$('rVal').textContent='Мух: '+flyEaten+' из '+FLY_SPOTS.length;
+  else{sfx('lose');$('rTitle').textContent='Кот поймал паука';$('rStars').innerHTML='<i>★★★</i>';$('rVal').textContent='Мух: '+flyEaten+' из '+flyGoal;
     $('rText').textContent='Совет: кот достаёт только низко. Бегай по стенам повыше и по потолку, а на ковре с конструктором можно отдохнуть и вылечиться.';}}
 $('pResume').onclick=resume;$('pRestart').onclick=()=>startGame(mode);$('pMenu').onclick=menu;$('pSet').onclick=()=>{setFrom='sPause';openSet();};
 $('rAgain').onclick=()=>startGame(mode);$('rMenu').onclick=menu;
@@ -1812,7 +2563,7 @@ let ITEM0=null;
 function resetItems(){if(!ITEM0)ITEM0=ITEMS.map(it=>it.pos.clone());ITEMS.forEach((it,i)=>{it.pos.copy(ITEM0[i]);it.vel.set(0,0,0);it.rest=true;it.state='free';it.mesh.position.copy(it.pos);it.mesh.rotation.set(0,0,0);});SP.held=null;}
 
 /* ---------- Build and main loop ---------- */
-buildRoom();buildBackpack();finalizeStatic();buildBricks();buildItems();buildFlies();buildGrid();buildDust();setSkin();
+buildRoom();buildHouse();buildBackpack();finalizeStatic();buildBricks();buildItems();buildFlies();buildGrid();buildDust();setSkin();
 loadBaked();heroLayer(spider);
 resetSpider();resetCat();resetItems();
 let booted=false;
@@ -1821,7 +2572,7 @@ function boot(){if(booted)return;booted=true;
   $('load').hidden=true;}
 if(loading<=0)boot();else onReady.push(boot);
 menu();
-let last=performance.now(),secretShown=false,tAll=0;
+let last=performance.now(),secretShown=false,tAll=0,hudZone=null,hudFly=null;const HINT0=$('hint').textContent;
 let frozen=false;
 function frame(now){requestAnimationFrame(frame);
   let dt=(now-last)/1000;last=now;if(!frozen)perfTick(dt,!running);if(dt>0.05)dt=0.05;if(dt<=0)return;tAll+=dt;
@@ -1836,19 +2587,27 @@ function frame(now){requestAnimationFrame(frame);
     if(SP.inPack){if(SECRET.light)SECRET.light.intensity=lerp(SECRET.light.intensity,1.6,dt*3);
       if(!secretShown){secretShown=true;sfx('secret');toast('★ СЕКРЕТНАЯ ЗОНА! Ты внутри рюкзака. Золотой паук открыт');if(!S.secret){S.secret=true;save();}}}
     else if(SECRET.light)SECRET.light.intensity=lerp(SECRET.light.intensity,0,dt*3);
-    updCamera(dt);computeAim();
+    updCamera(dt);computeAim();updEnv(camera.position);
+    if(HOUSE.drawTV&&(HOUSE.tvT-=dt)<0){HOUSE.tvT=0.2;HOUSE.drawTV(tAll);}
     // HUD
     $('hearts').innerHTML='♥'.repeat(Math.max(0,SP.hp))+'<i>'+'♥'.repeat(Math.max(0,3-SP.hp))+'</i>';
-    $('flies').innerHTML='Мухи: <b>'+flyEaten+'</b> / '+FLY_SPOTS.length;
+    $('flies').innerHTML='Мухи: <b>'+flyEaten+'</b> / '+flyGoal;
+    { const zn=zoneAt(SP.p.x,SP.p.z,0.16);if(zn&&zn!==hudZone){hudZone=zn;}
+      let left=0;if(hudZone&&mode!=='hunt')for(const f of FLIES)if(!f.eaten&&!f.gold){const fz=zoneAt(f.home.x,f.home.z,0.3);if(fz===hudZone)left++;}
+      $('zone').textContent=hudZone?hudZone.name+(mode!=='hunt'?' · мух здесь: '+left:''):'';
+      const fl=SP.mode==='fly';if(fl!==hudFly){hudFly=fl;$('touch').classList.toggle('fly',fl);$('bFly').innerHTML=fl?'СЕСТЬ':'ВЗЛЁТ';$('bRun').textContent=fl?'УСКОР':'БЕГ';
+        $('hint').textContent=fl?'ПОЛЁТ: W/S вверх-вниз · A/D поворот · стрелки вперёд и вбок · Shift быстрее · Пробел или F сложить крылья · ЛКМ паутина':HINT0;}
+      $('wing').hidden=!wingLimit;if(wingLimit){$('wingBar').style.width=Math.round(SP.wing*100)+'%';$('wing').classList.toggle('low',SP.wing<0.25);} }
     $('htime').textContent=fmt(tGame);$('safe').hidden=!(SP.safe||SP.inPack);$('safe').textContent=SP.inPack?'СЕКРЕТНАЯ ЗОНА':'БЕЗОПАСНО · кот не достанет';
     $('hheld').textContent=catOn?({wander:'кот гуляет',sleep:'кот спит',hunt:'КОТ ОХОТИТСЯ',watch:'кот ждёт внизу',crouch:'КОТ ГОТОВИТСЯ К ПРЫЖКУ',pounce:'ПРЫЖОК!',stuck:'кот в паутине',scared:'кот убегает',toy:'кот играет'}[C.state]||''):'';
     // fly buzz louder when a fly is near the camera
+    if(wingG){const wk=WING.k,sp=SP.v.length();wingG.gain.value=lerp(wingG.gain.value,wk*(0.05+Math.min(0.05,sp*0.03)),0.2);wingO.frequency.value=88+sp*16;wingF.frequency.value=520+sp*260;}
     if(buzzG){let nd=9;for(const f of FLIES)if(!f.eaten)nd=Math.min(nd,f.pos.distanceTo(camera.position));buzzG.gain.value=lerp(buzzG.gain.value,clamp(0.05-nd*0.06,0,0.05),0.1);}
   }else if(!running){
     // menu: slow orbit around the room
     const a=tAll*0.08;camera.position.set(2.35+Math.cos(a)*1.3,1.25+Math.sin(a*0.7)*0.25,2.05+Math.sin(a)*1.2);camera.up.set(0,1,0);camera.lookAt(2.35,0.5,2.05);
     updFlies(dt,tAll);if(catOn||true){cat.visible=true;}updCatIdle(dt,tAll);
-    if(buzzG)buzzG.gain.value=0;
+    if(buzzG)buzzG.gain.value=0;if(wingG)wingG.gain.value=0;
   }
   if(dust){dust.material.uniforms.uT.value=tAll;dust.material.uniforms.uPx.value=(POST.h||innerHeight)/(2*Math.tan(camera.fov*Math.PI/360));}
   if(SECRET.hint)SECRET.hint.material.opacity=0.2+Math.sin(tAll*2.4)*0.15;
@@ -1859,13 +2618,13 @@ function frame(now){requestAnimationFrame(frame);
 // in the menu the cat just strolls around
 function updCatIdle(dt,t){const keep=running;const sv=catOn;catOn=true;if(C.state==='hunt'||C.state==='watch'||C.state==='crouch'||C.state==='pounce'){C.state='wander';pickWander();}updCat(dt,t);catOn=sv;}
 requestAnimationFrame(frame);
-window.__P={LM,STAT,LIGHT,PKU,POST,renderer,scene,camera,freeze:(v)=>{frozen=false;if(v){renderHero(SP.p,running&&SHADOWS);for(let i=0;i<(POST.auto?2:1);i++){POST.ef=0;renderFrame(tAll,running?camera.position.distanceTo(SP.p):0);POST.exposure=POST.expT;}}frozen=v;},setCamD:(d)=>{S.camd=d;},showCat:(v)=>{catOn=v;cat.visible=v;},SP,C,FLIES,ITEMS,SOL,startGame,castRay,HIT,IN,keys,PLAT,spiderAccess,get running(){return running;}};
+window.__P={world,ZONES,HB,THREE,LM,STAT,LIGHT,PKU,POST,renderer,scene,camera,freeze:(v)=>{frozen=false;if(v){renderHero(SP.p,running&&SHADOWS);for(let i=0;i<(POST.auto?2:1);i++){POST.ef=0;renderFrame(tAll,running?camera.position.distanceTo(SP.p):0);POST.exposure=POST.expT;}}frozen=v;},setCamD:(d)=>{S.camd=d;},showCat:(v)=>{catOn=v;cat.visible=v;},SP,C,FLIES,ITEMS,SOL,startGame,castRay,HIT,IN,keys,PLAT,spiderAccess,get running(){return running;}};
 // test hook: run the simulation with fixed steps (headless browsers are slow)
-window.__P.sim=(n,dt,inp,noCat)=>{for(let i=0;i<n;i++){tAll+=dt;const k=Object.assign({mx:0,my:0,run:false,jump:false,yaw:0,pitch:0},inp);if(i>0)k.jump=false;
+window.__P.sim=(n,dt,inp,noCat)=>{for(let i=0;i<n;i++){tAll+=dt;const k=Object.assign({mx:0,my:0,run:false,jump:false,yaw:0,pitch:0,up:0,fwd:0,side:0,boost:false,fly:false},inp);if(i>0){k.jump=false;k.fly=false;}
   stepSpider(dt,k);updItems(dt);updFlies(dt,tAll);if(!noCat)updCat(dt,tAll);updWebs(dt);updCamera(dt);}computeAim();
   return {p:SP.p.toArray().map(v=>+v.toFixed(3)),n:SP.n.toArray().map(v=>+v.toFixed(2)),f:SP.f.toArray().map(v=>+v.toFixed(2)),mode:SP.mode,aim:AIM.kind,cat:C.state,hp:SP.hp};};
 window.__P.zip=()=>{computeAim();doZip();};window.__P.pull=()=>{computeAim();doPull();};
-window.__P.shot=(pos,tgt,foc)=>{frozen=true;camera.position.set(...pos);camera.up.set(0,1,0);camera.lookAt(...tgt);camera.updateMatrixWorld();renderHero(SP.p,SHADOWS);for(let i=0;i<2;i++){POST.ef=0;renderFrame(tAll,foc||camera.position.distanceTo(SP.p));POST.exposure=POST.expT;}};
+window.__P.shot=(pos,tgt,foc)=>{frozen=true;updEnv(V3(pos[0],pos[1],pos[2]));camera.position.set(...pos);camera.up.set(0,1,0);camera.lookAt(...tgt);camera.updateMatrixWorld();renderHero(SP.p,SHADOWS);for(let i=0;i<2;i++){POST.ef=0;renderFrame(tAll,foc||camera.position.distanceTo(SP.p));POST.exposure=POST.expT;}};
 window.__P.setSP=(p,n,f,pitch)=>{SP.p.set(...p);SP.n.set(...n).normalize();SP.f.set(...f).normalize();SP.mode='surf';if(pitch!=null)SP.pitch=pitch;camSnap=true;updCamera(0.016);computeAim();};
 
 /* ---------- Export for tools/bake (only with ?bake=1) ---------- */
@@ -1902,6 +2661,7 @@ if(BAKING)window.__P.exportBake=function(){
   const bg=new THREE.BoxGeometry(1,1,1).toNonIndexed().attributes.position.array,cc=new THREE.Color();
   for(const b of BR){cc.setHex(b.col).convertSRGBToLinear();for(let t=0;t<12;t++){for(let j=0;j<3;j++){op[k*9+j*3]=b.x+bg[(t*3+j)*3]*b.lx;op[k*9+j*3+1]=b.y+(bg[(t*3+j)*3+1]+0.5)*b.h;op[k*9+j*3+2]=b.z+bg[(t*3+j)*3+2]*b.lz;ou[k*6+j*2]=-1;ou[k*6+j*2+1]=-1;}oa.set([cc.r,cc.g,cc.b],k*3);k++;}}
   return {W,D,H,lm:{size:LM.size,dens:LM.dens,hash:LM.hash,used:LM.used,n:ch.length},
-    light:{sunDir:LIGHT.sunDir.toArray(),sunCol:LIGHT.sunCol,sunI:LIGHT.sunI,skyZen:LIGHT.skyZen,skyHor:LIGHT.skyHor,gnd:LIGHT.gnd,led:LIGHT.led,win:WIN},
+    light:{sunDir:LIGHT.sunDir.toArray(),sunCol:LIGHT.sunCol,sunI:LIGHT.sunI,skyZen:LIGHT.skyZen,skyHor:LIGHT.skyHor,gnd:LIGHT.gnd,em:LIGHT.em,sunBox:LIGHT.sunBox},
+    vol:{min:[HB.x0+0.4,0.05,HB.z0+0.35],max:[HB.x1-0.35,H-0.05,HB.z1-0.5]},zones:ZONES.map(z=>[z.x0,z.x1,z.z0,z.z1]),
     cmeta:b64(cmeta),ct:b64(ct),op:b64(op),oa:b64(oa),ou:b64(ou)};
 };
