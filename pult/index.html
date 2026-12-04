@@ -316,7 +316,7 @@
     #presBar .pb-name,#presBar .pb-label{display:none} body.present .card.full{inset:6px 6px 66px;padding:12px}
     body.present .card.pres.scaled,body.present .card.pres.scaled.wide{width:calc(100vw - 12px)} }
 </style>
-<link rel="stylesheet" href="magia.css?v=20">
+<link rel="stylesheet" href="magia.css?v=21">
 </head>
 <body>
 
@@ -325,9 +325,9 @@
   <div class="hero-txt">
     <div class="hero-kicker">✦ иллюзии · фокусы · магия чисел ✦</div>
     <h1>Пульт иллюзий</h1>
-    <p>Волшебные эксперименты, которые обманывают глаза, уши и логику, и большая школа фокусов. Всё можно потрогать, ответ спрятан под кнопкой "Секрет". Включите 🔮 волшебный голос - и пульт заговорит. Для большого экрана - кнопка 📽 Проектор.</p>
-    <div class="hero-stats"><span><b>40</b> иллюзий</span><span><b>9</b> фокусов показывает компьютер</span><span><b>40</b> фокусов по шагам</span></div>
-    <div class="hero-btns"><button class="btn gold" id="heroRandom">🎩 Случайное чудо</button><button class="btn" id="heroShkola">📖 Школа фокусов</button></div>
+    <p>Волшебные эксперименты, которые обманывают глаза, уши и логику, загадки и парадоксы, а ещё большая школа фокусов с уроками и дипломом. Всё можно потрогать, ответ спрятан под кнопкой "Секрет". Включите 🔮 волшебный голос - и пульт заговорит. Для большого экрана - кнопка 📽 Проектор.</p>
+    <div class="hero-stats"><span><b>49</b> иллюзий</span><span><b>16</b> фокусов показывает компьютер</span><span><b>5</b> загадок и парадоксов</span><span><b>57</b> фокусов в школе</span></div>
+    <div class="hero-btns"><button class="btn gold" id="heroRandom">🎩 Случайное чудо</button><a class="btn" id="heroShkola" href="shkola.html">🎓 Школа фокусов</a></div>
   </div>
   <div class="hero-hat" id="heroHat" title="Нажмите на шляпу - случайное чудо">
     <svg viewBox="0 0 240 220" aria-hidden="true">
@@ -357,7 +357,7 @@
 
 <nav class="topnav" id="topnav">
   <a id="presStart" class="pres-btn" title="Показ на проекторе: по одному аттракциону на весь экран">📽 Проектор</a>
-  <a id="tocOpen" title="Все аттракционы списком">☰ Все 49</a>
+  <a id="tocOpen" title="Все аттракционы списком">☰ Все 70</a>
   <span class="nav-sep"></span>
   <a data-go="optics">01 Глаза</a>
   <a data-go="mind">02 Мысли</a>
@@ -365,8 +365,10 @@
   <a data-go="wow">04 Бомба</a>
   <a data-go="more">05 Ещё</a>
   <a data-go="novoe">06 Новое</a>
-  <a data-go="avto">07 Компьютер-фокусник</a>
-  <a data-go="shkola">08 Школа фокусов</a>
+  <a data-go="legendy">07 Легенды</a>
+  <a data-go="avto">08 Компьютер-фокусник</a>
+  <a data-go="zagadki">09 Загадки</a>
+  <a data-go="shkola">10 Школа фокусов</a>
   <span class="nav-sep"></span>
   <a id="voiceBtn" class="voice-btn">🔮 Волшебный голос: выкл</a>
   <span class="nav-sep"></span>
@@ -1095,7 +1097,7 @@
 <div id="presBlack" title="Нажмите, чтобы вернуть картинку"></div>
 <div id="presBar">
   <button id="pbPrev" title="Назад (стрелка влево, PageUp)">◀</button>
-  <button id="pbTitle" class="pb-title" title="Все аттракционы (M)"><span class="pb-num" id="pbNum">1 / 49</span><span class="pb-name" id="pbName"></span></button>
+  <button id="pbTitle" class="pb-title" title="Все аттракционы (M)"><span class="pb-num" id="pbNum">1 / 70</span><span class="pb-name" id="pbName"></span></button>
   <button id="pbNext" title="Дальше (стрелка вправо, PageDown)">▶</button>
   <button id="pbSecret" class="pb-secret" title="Секрет (S)">🤫<span class="pb-label"> Секрет</span></button>
   <button id="pbVoice" class="pb-voice" title="Волшебный голос">🔮</button>
@@ -1111,10 +1113,13 @@
     <kbd>S</kbd> - секрет, <kbd>M</kbd> - этот список, <kbd>B</kbd> - чёрный экран, <kbd>F</kbd> - во весь экран, <kbd>Esc</kbd> - выход.</p>
 </div></div>
 
-<footer>Совет: для показа на проекторе или большом телевизоре нажмите "📽 Проектор" - аттракционы пойдут по одному на весь экран. Оптические иллюзии сильнее всего работают при приглушённом свете. Фокусы с картами и числами лучше показывать другому человеку - и только потом открывать "Секрет".<br><b>Пульт иллюзий 2.0</b> · иллюзии, фокусы и магия чисел</footer>
+<footer>Совет: для показа на проекторе или большом телевизоре нажмите "📽 Проектор" - аттракционы пойдут по одному на весь экран. Оптические иллюзии сильнее всего работают при приглушённом свете. Фокусы с картами и числами лучше показывать другому человеку - и только потом открывать "Секрет".<br><b>Пульт иллюзий 2.1</b> · иллюзии, фокусы и магия чисел</footer>
 
-<script src="novoe.js?v=20"></script>
-<script src="fokusy.js?v=20"></script>
+<script src="novoe.js?v=21"></script>
+<script src="legendy.js?v=21"></script>
+<script src="fokusy.js?v=21"></script>
+<script src="fokusy2.js?v=21"></script>
+<script src="zagadki.js?v=21"></script>
 
 <script>
 /* ===== Visibility: pause drawing of animations that are off screen ===== */
@@ -2458,7 +2463,8 @@ document.querySelectorAll('.card').forEach(card=>{
 })();
 
 </script>
-<script src="shkola.js?v=20"></script>
-<script src="magia.js?v=20"></script>
+<script src="shkola-data.js?v=21"></script>
+<script src="shkola.js?v=21"></script>
+<script src="magia.js?v=21"></script>
 </body>
 </html>

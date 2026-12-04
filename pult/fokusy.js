@@ -89,7 +89,7 @@ card({id:'c-nim', cls:'', tc:'t-mind', tag:'ИГРА', t:'Непобедимые
     'Теперь переключите "Первым ходит: компьютер" и обыграйте меня: оставляйте мне 17, 13, 9, 5 и 1 спичку. Игру описал француз Баше де Мезириак ещё в 1612 году.']})
 ];
 
-window.PultInsert(`<div class="section-title" id="avto"><b>07</b> Компьютер-фокусник - карты и числа</div><div class="grid">${cards.join('')}</div>`);
+window.PultInsert(`<div class="section-title" id="avto"><b>08</b> Компьютер-фокусник - карты и числа</div><div class="grid">${cards.join('')}</div>`);
 
 /* ===================================================================== */
 document.addEventListener('DOMContentLoaded', function(){
@@ -309,13 +309,14 @@ document.addEventListener('DOMContentLoaded', function(){
     function draw(){ box.innerHTML=Array.from({length:21},(_,i)=>`<i class="${i>=n?'gone':''}"></i>`).join(''); btns.forEach(b=>b.disabled=busy||n<=0||+b.dataset.n>n); }
     function over(youLose){ busy=true; draw(); msg.innerHTML=youLose?'Последняя спичка ваша. <b>Я выиграл!</b> Попробуете ещё?':'Последняя спичка досталась мне. <b>Вы победили!</b>';
       sayIt(youLose?'Последняя спичка ваша. Я выиграл!':'Вы победили!'); if(!youLose){ fx(box,'gold'); chime(); } }
+    let gen=0;
     function cpu(){
-      busy=true; draw();
-      setTimeout(()=>{ let k=(n-1)%4; if(k===0) k=Math.min(n,1+(Math.random()*3|0)); k=Math.min(k,n); n-=k;
+      busy=true; draw(); const g=++gen;
+      setTimeout(()=>{ if(g!==gen) return; let k=(n-1)%4; if(k===0) k=Math.min(n,1+(Math.random()*3|0)); k=Math.min(k,n); n-=k;
         if(n<=0){ over(false); return; }
         busy=false; msg.innerHTML=`Я беру ${k}. Осталось <b>${n}</b>. Ваш ход.`; draw(); },750);
     }
-    function reset(){ n=21; busy=false; msg.innerHTML=first==='you'?'21 спичка. Ваш ход: возьмите 1, 2 или 3.':'21 спичка. Я хожу первым...'; draw(); if(first==='cpu') cpu(); }
+    function reset(){ gen++; n=21; busy=false; msg.innerHTML=first==='you'?'21 спичка. Ваш ход: возьмите 1, 2 или 3.':'21 спичка. Я хожу первым...'; draw(); if(first==='cpu') cpu(); }
     btns.forEach(b=>b.onclick=()=>{ if(busy) return; const k=+b.dataset.n; if(k>n) return; n-=k; if(n<=0){ over(true); return; } msg.innerHTML=`Вы взяли ${k}. Осталось ${n}. Думаю...`; cpu(); });
     $('nimNew').onclick=reset;
     $('nimWho').onclick=()=>{ first=first==='you'?'cpu':'you'; $('nimWho').textContent='Первым ходит: '+(first==='you'?'вы':'компьютер'); reset(); };

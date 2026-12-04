@@ -1,4 +1,4 @@
-/* Пульт иллюзий 2.0 - эффекты волшебства: звёздное небо, искры за курсором, вспышки, звон,
+/* Пульт иллюзий 2.1 - эффекты волшебства: звёздное небо, искры за курсором, вспышки, звон,
    занавес, появление карточек, шляпа со случайным чудом. Подключается последним. */
 (function(){
 'use strict';
@@ -16,8 +16,8 @@ let W=0,H=0,D=1, stars=[], shoot=null;
 function size(){
   D=Math.min(window.devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
   [bg,fxc].forEach(c=>{ c.width=W*D; c.height=H*D; });
-  const n=Math.round(Math.min(170,W*H/9000)); stars=[];
-  for(let i=0;i<n;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()<.12?1.6:Math.random()*.9+.35,p:Math.random()*6.28,s:.5+Math.random()*1.6,h:Math.random()<.2?45:Math.random()<.5?200:280});
+  const n=Math.round(Math.min(130,W*H/11000)); stars=[];
+  for(let i=0;i<n;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()<.12?1.6:Math.random()*.9+.35,p:Math.random()*6.28,s:.5+Math.random()*1.6,c:`hsl(${Math.random()<.2?45:Math.random()<.5?200:280},90%,88%)`});
 }
 size(); window.addEventListener('resize',size);
 
@@ -52,13 +52,13 @@ let last=performance.now(), bgSkip=0;
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
   // sky (every second frame, and not while a card covers the screen)
-  if(on && !document.hidden && !body.classList.contains('has-full') && (bgSkip^=1)){
+  if(on && !document.hidden && !body.classList.contains('has-full') && !body.classList.contains('sk-open')){
     bgx.setTransform(D,0,0,D,0,0); bgx.clearRect(0,0,W,H);
     const t=now/1000;
-    stars.forEach(s=>{ const a=.25+.75*Math.abs(Math.sin(s.p+t*s.s)); bgx.globalAlpha=a*.85; bgx.fillStyle=`hsl(${s.h},90%,88%)`;
+    stars.forEach(s=>{ const a=.25+.75*Math.abs(Math.sin(s.p+t*s.s)); bgx.globalAlpha=a*.85; bgx.fillStyle=s.c;
       if(s.r>1.4) star4(bgx,s.x,s.y,s.r*2.4*a,0); else { bgx.beginPath(); bgx.arc(s.x,s.y,s.r,0,7); bgx.fill(); } });
-    if(!shoot && Math.random()<.004) shoot={x:Math.random()*W*.8,y:Math.random()*H*.4,vx:500+Math.random()*300,vy:180+Math.random()*120,life:1};
-    if(shoot){ shoot.x+=shoot.vx*dt*2; shoot.y+=shoot.vy*dt*2; shoot.life-=dt*2.4;
+    if(!shoot && Math.random()<.002) shoot={x:Math.random()*W*.8,y:Math.random()*H*.4,vx:500+Math.random()*300,vy:180+Math.random()*120,life:1};
+    if(shoot){ shoot.x+=shoot.vx*dt; shoot.y+=shoot.vy*dt; shoot.life-=dt*1.2;
       const g=bgx.createLinearGradient(shoot.x,shoot.y,shoot.x-shoot.vx*.16,shoot.y-shoot.vy*.16); g.addColorStop(0,'rgba(255,255,255,'+Math.max(0,shoot.life)+')'); g.addColorStop(1,'rgba(255,255,255,0)');
       bgx.globalAlpha=1; bgx.strokeStyle=g; bgx.lineWidth=2; bgx.beginPath(); bgx.moveTo(shoot.x,shoot.y); bgx.lineTo(shoot.x-shoot.vx*.16,shoot.y-shoot.vy*.16); bgx.stroke();
       if(shoot.life<=0) shoot=null; }
@@ -134,7 +134,6 @@ if('IntersectionObserver' in window && !reduce){
   }
   if(hat) hat.addEventListener('click',lucky);
   if(rnd) rnd.addEventListener('click',lucky);
-  if(sk) sk.addEventListener('click',()=>{ const el=document.getElementById('shkola'); if(el) el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'}); });
   // sparkles rising from the hat
   if(hat && !reduce) setInterval(()=>{ if(!on||document.hidden||body.classList.contains('has-full')) return; const r=hat.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) return;
     const c=COL.mix; spark(r.left+r.width*(.3+Math.random()*.3),r.top+r.height*.42,(Math.random()-.5)*50,-60-Math.random()*70,1+Math.random()*.8,2+Math.random()*3,c[Math.random()*c.length|0],-10); },160);
@@ -143,7 +142,7 @@ if('IntersectionObserver' in window && !reduce){
 /* ---------- занавес (один раз за посещение) ---------- */
 (function(){
   let seen=false; try{ seen=sessionStorage.getItem('pult_curtain')==='1'; sessionStorage.setItem('pult_curtain','1'); }catch(e){}
-  if(seen || reduce || location.hash) return;
+  if(seen || reduce || location.hash || body.classList.contains('no-curtain')) return;
   const c=document.createElement('div'); c.className='mg-curtain'; c.innerHTML='<b></b><b></b><span>Пульт иллюзий<small>ПРЕДСТАВЛЕНИЕ НАЧИНАЕТСЯ</small></span>';
   body.appendChild(c);
   const open=()=>{ if(c.classList.contains('open')) return; c.classList.add('open'); c.style.pointerEvents='none'; burst(innerWidth/2,innerHeight/2,70,'gold',1.5); setTimeout(()=>c.remove(),1700); };

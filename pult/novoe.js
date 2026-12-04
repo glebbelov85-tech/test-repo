@@ -227,7 +227,7 @@ document.addEventListener('DOMContentLoaded', function(){
       // gorilla: enters at 8 s, thumps the chest in the middle, leaves by 18 s
       if(t>8 && t<18){
         const u=(t-8)/10; let x;
-        if(u<.4) x=W+40-(W/2+40)*(u/.4); else if(u<.6) x=W/2; else x=W/2-(W/2+40)*((u-.6)/.4);
+        const ez=v=>v*v*(3-2*v); if(u<.4) x=W+40-(W/2+40)*ez(u/.4); else if(u<.6) x=W/2; else x=W/2-(W/2+40)*ez((u-.6)/.4);
         const thump=(u>=.4&&u<.6)?Math.sin(t*22)*4:0, bob=Math.abs(Math.sin(t*7))*4;
         g.font='58px serif'; g.textAlign='center'; g.textBaseline='middle';
         g.fillText('🦍', x+thump, H*0.55-bob);
