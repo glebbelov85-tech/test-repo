@@ -316,27 +316,57 @@
     #presBar .pb-name,#presBar .pb-label{display:none} body.present .card.full{inset:6px 6px 66px;padding:12px}
     body.present .card.pres.scaled,body.present .card.pres.scaled.wide{width:calc(100vw - 12px)} }
 </style>
+<link rel="stylesheet" href="magia.css?v=20">
 </head>
 <body>
 
 <div class="stars" id="stars"></div>
-<header>
-  <div>
+<header class="hero">
+  <div class="hero-txt">
+    <div class="hero-kicker">✦ иллюзии · фокусы · магия чисел ✦</div>
     <h1>Пульт иллюзий</h1>
-    <p>29 волшебных экспериментов, которые обманывают глаза, уши и логику. Каждый можно потрогать. Ответ - под кнопкой "Секрет". Включите 🔮 волшебный голос - и пульт заговорит. Для большого экрана - кнопка 📽 Проектор.</p>
+    <p>Волшебные эксперименты, которые обманывают глаза, уши и логику, и большая школа фокусов. Всё можно потрогать, ответ спрятан под кнопкой "Секрет". Включите 🔮 волшебный голос - и пульт заговорит. Для большого экрана - кнопка 📽 Проектор.</p>
+    <div class="hero-stats"><span><b>40</b> иллюзий</span><span><b>9</b> фокусов показывает компьютер</span><span><b>40</b> фокусов по шагам</span></div>
+    <div class="hero-btns"><button class="btn gold" id="heroRandom">🎩 Случайное чудо</button><button class="btn" id="heroShkola">📖 Школа фокусов</button></div>
   </div>
-  <div class="leds"><span class="led"></span><span class="led"></span><span class="led"></span>&nbsp;СИСТЕМА ВОСПРИЯТИЯ: ВЗЛОМАНА</div>
+  <div class="hero-hat" id="heroHat" title="Нажмите на шляпу - случайное чудо">
+    <svg viewBox="0 0 240 220" aria-hidden="true">
+      <defs><linearGradient id="hatG" x1="0" x2="1"><stop offset="0" stop-color="#1b1530"/><stop offset=".5" stop-color="#43347c"/><stop offset="1" stop-color="#120e22"/></linearGradient>
+        <clipPath id="hatClip"><rect x="0" y="0" width="240" height="190"/></clipPath></defs>
+      <g class="hc"><rect x="20" y="44" width="34" height="48" rx="5" fill="#fbfaf6"/><text x="37" y="77" text-anchor="middle" font-size="24" fill="#d0112b">♥</text></g>
+      <g class="hc"><rect x="64" y="6" width="34" height="48" rx="5" fill="#fbfaf6"/><text x="81" y="39" text-anchor="middle" font-size="24" fill="#15131f">♠</text></g>
+      <g class="hc"><rect x="194" y="112" width="30" height="42" rx="5" fill="#fbfaf6"/><text x="209" y="141" text-anchor="middle" font-size="21" fill="#d0112b">♦</text></g>
+      <path class="tw" d="M24 124l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#ffd66b"/>
+      <path class="tw" style="animation-delay:-.8s" d="M140 18l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z" fill="#2ff3ff"/>
+      <path class="tw" style="animation-delay:-1.5s" d="M214 70l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#ff3fd8"/>
+      <ellipse cx="110" cy="120" rx="74" ry="15" fill="#0b0816" stroke="#6a58b5" stroke-width="2"/>
+      <g clip-path="url(#hatClip)"><g class="rabbit">
+        <ellipse cx="98" cy="60" rx="8" ry="24" fill="#fff" transform="rotate(-10 98 60)"/><ellipse cx="98" cy="62" rx="3.5" ry="16" fill="#ffb3d1" transform="rotate(-10 98 62)"/>
+        <ellipse cx="122" cy="60" rx="8" ry="24" fill="#fff" transform="rotate(10 122 60)"/><ellipse cx="122" cy="62" rx="3.5" ry="16" fill="#ffb3d1" transform="rotate(10 122 62)"/>
+        <circle cx="110" cy="96" r="21" fill="#fff"/><circle cx="102" cy="92" r="2.6" fill="#1a1026"/><circle cx="118" cy="92" r="2.6" fill="#1a1026"/>
+        <ellipse cx="110" cy="100" rx="3" ry="2.2" fill="#ff7aa8"/><path d="M110 102v4m0 0q-4 4-7 1m7-1q4 4 7 1" stroke="#1a1026" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      </g></g>
+      <path d="M54 124 Q110 144 166 124 L160 198 Q110 212 60 198 Z" fill="url(#hatG)"/>
+      <path d="M56 148 Q110 168 164 148 L163 162 Q110 182 57 162Z" fill="#c2183a"/>
+      <path d="M36 120 A74 15 0 0 0 184 120" fill="none" stroke="#6a58b5" stroke-width="5" stroke-linecap="round"/>
+      <g class="wand"><line x1="150" y1="120" x2="212" y2="42" stroke="#15131f" stroke-width="7" stroke-linecap="round"/><line x1="203" y1="53" x2="212" y2="42" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+        <path class="tw" d="M216 20l4 11 11 4-11 4-4 11-4-11-11-4 11-4z" fill="#ffd66b"/></g>
+    </svg>
+  </div>
 </header>
 
 <nav class="topnav" id="topnav">
   <a id="presStart" class="pres-btn" title="Показ на проекторе: по одному аттракциону на весь экран">📽 Проектор</a>
-  <a id="tocOpen" title="Все аттракционы списком">☰ Все 29</a>
+  <a id="tocOpen" title="Все аттракционы списком">☰ Все 49</a>
   <span class="nav-sep"></span>
   <a data-go="optics">01 Глаза</a>
   <a data-go="mind">02 Мысли</a>
   <a data-go="sound">03 Звук</a>
   <a data-go="wow">04 Бомба</a>
   <a data-go="more">05 Ещё</a>
+  <a data-go="novoe">06 Новое</a>
+  <a data-go="avto">07 Компьютер-фокусник</a>
+  <a data-go="shkola">08 Школа фокусов</a>
   <span class="nav-sep"></span>
   <a id="voiceBtn" class="voice-btn">🔮 Волшебный голос: выкл</a>
   <span class="nav-sep"></span>
@@ -346,6 +376,8 @@
   <a class="hot" data-go="c-peter">Питер</a>
   <a class="hot" data-go="c-tri">Семейный спор</a>
   <a class="hot" data-go="c-3d">Муха в наушниках</a>
+  <a class="hot" data-go="c-gor">Сосчитай удары</a>
+  <a class="hot" data-go="c-fc">Пятая карта</a>
 </nav>
 
 <!-- ================= SECTION 1 ================= -->
@@ -1063,7 +1095,7 @@
 <div id="presBlack" title="Нажмите, чтобы вернуть картинку"></div>
 <div id="presBar">
   <button id="pbPrev" title="Назад (стрелка влево, PageUp)">◀</button>
-  <button id="pbTitle" class="pb-title" title="Все аттракционы (M)"><span class="pb-num" id="pbNum">1 / 29</span><span class="pb-name" id="pbName"></span></button>
+  <button id="pbTitle" class="pb-title" title="Все аттракционы (M)"><span class="pb-num" id="pbNum">1 / 49</span><span class="pb-name" id="pbName"></span></button>
   <button id="pbNext" title="Дальше (стрелка вправо, PageDown)">▶</button>
   <button id="pbSecret" class="pb-secret" title="Секрет (S)">🤫<span class="pb-label"> Секрет</span></button>
   <button id="pbVoice" class="pb-voice" title="Волшебный голос">🔮</button>
@@ -1079,7 +1111,10 @@
     <kbd>S</kbd> - секрет, <kbd>M</kbd> - этот список, <kbd>B</kbd> - чёрный экран, <kbd>F</kbd> - во весь экран, <kbd>Esc</kbd> - выход.</p>
 </div></div>
 
-<footer>Совет: для показа на проекторе или большом телевизоре нажмите "📽 Проектор" - аттракционы пойдут по одному на весь экран. Оптические иллюзии сильнее всего работают при приглушённом свете. Фокусы с картами и числами лучше показывать другому человеку - и только потом открывать "Секрет".</footer>
+<footer>Совет: для показа на проекторе или большом телевизоре нажмите "📽 Проектор" - аттракционы пойдут по одному на весь экран. Оптические иллюзии сильнее всего работают при приглушённом свете. Фокусы с картами и числами лучше показывать другому человеку - и только потом открывать "Секрет".<br><b>Пульт иллюзий 2.0</b> · иллюзии, фокусы и магия чисел</footer>
+
+<script src="novoe.js?v=20"></script>
+<script src="fokusy.js?v=20"></script>
 
 <script>
 /* ===== Visibility: pause drawing of animations that are off screen ===== */
@@ -2423,5 +2458,7 @@ document.querySelectorAll('.card').forEach(card=>{
 })();
 
 </script>
+<script src="shkola.js?v=20"></script>
+<script src="magia.js?v=20"></script>
 </body>
 </html>
