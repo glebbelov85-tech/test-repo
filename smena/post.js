@@ -50,8 +50,11 @@ const POST = (() => {
         col = mix(vec3(l), col, 0.38) * vec3(0.86, 1.0, 0.92);              // выцветшая плёнка
       }
       col = aces(col);
+      float lum = dot(col, vec3(0.3, 0.59, 0.11));
+      if (mode < 0.5) col *= mix(vec3(0.88, 0.98, 1.12), vec3(1.07, 1.0, 0.9), smoothstep(0.0, 0.55, lum));  // холодные тени, тёплый свет
+      col = mix(col, col * col * (3.0 - 2.0 * col), mode > 0.5 ? 0.45 : 0.22);                               // контраст
       float v = dot(dir, dir);
-      col *= mix(1.0, smoothstep(0.62, 0.1, v), mode > 0.5 ? 0.92 : 0.9); // виньетка
+      col *= mode > 0.5 ? mix(1.0, smoothstep(0.78, 0.12, v), 0.9) : mix(1.0, smoothstep(0.62, 0.1, v), 0.9); // виньетка
       float n = hash(gl_FragCoord.xy + fract(time) * 311.0);
       if (mode > 0.5) {
         col *= 0.82 + 0.18 * sin(gl_FragCoord.y * 2.094);                   // строки развёртки
