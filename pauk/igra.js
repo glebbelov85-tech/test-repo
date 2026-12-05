@@ -6,7 +6,7 @@
 // real-time shadow-mapped light, reflections come from a box-projected cube map of the room.
 'use strict';
 const $=id=>document.getElementById(id);
-const VERSION='0.3 от 04.12.2026'; // bump on every release so testers can tell builds apart
+const VERSION='0.3.1 от 05.12.2026'; // bump on every release so testers can tell builds apart
 const VTAG=VERSION.split(' ')[0];
 document.querySelectorAll('.ver').forEach(e=>e.textContent='Версия '+VERSION);
 document.title='Паук · '+VTAG;
@@ -25,10 +25,15 @@ const BAKING=URLP.has('bake');           // tools/bake opens the page with ?bake
 /* ---------- Saved settings ---------- */
 const KEY='pauk.v1';
 const COARSE=matchMedia('(pointer:coarse)').matches;
-const DEF={cat:'2',skin:'black',sens:1,camd:0.3,q:'1',snd:'1',best:null,bestH:null,secret:false,qAuto:true};
+const DEF={cat:'2',skin:'black',sens:1,camd:0.3,q:'1',snd:'1',best:null,bestH:null,secret:false,qAuto:true,qv:0};
 let S=Object.assign({},DEF);
 let FIRST=true;try{const sv=JSON.parse(localStorage.getItem(KEY)||'{}');FIRST=sv.q==null;Object.assign(S,sv);}catch(e){}
-if(FIRST)S.q=COARSE?'1':'2';   // first start: high on a computer, medium on a phone; then the game lowers it by itself if it is slow
+// first start: medium everywhere, high only on a computer with a real graphics card; then the game lowers it by itself if it is slow.
+// qv<3: v0.3.1 picks again for everyone who never chose a level by hand (the house made "high" too heavy for laptops)
+function strongGPU(){try{const c=document.createElement('canvas'),gl=c.getContext('webgl2')||c.getContext('webgl');const e=gl&&gl.getExtension('WEBGL_debug_renderer_info');
+  const r=e?String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';const le=gl&&gl.getExtension('WEBGL_lose_context');if(le)le.loseContext();
+  return /GeForce (RTX|GTX)|Radeon (RX|Pro)|Apple M\d|Arc\(TM\) [AB]\d/i.test(r)&&!/GTX (6|7|9)\d\dM?\b|GTX 10[1-5]0/i.test(r);}catch(e){return false;}}
+if(FIRST||(S.qAuto&&(S.qv|0)<3)){S.q=!COARSE&&strongGPU()?'2':'1';S.qv=3;}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 if(URLP.has('q')){S.q=URLP.get('q');S.qAuto=false;}
 
@@ -43,7 +48,7 @@ const HDR_OK=(function(){try{const gl=renderer.getContext();if(!GL2)return false
   const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
   const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);gl.deleteFramebuffer(f);gl.deleteTexture(t);renderer.state.reset();return ok;}catch(e){return false;}})();
-const PR=Math.min(devicePixelRatio||1,[1,1.5,2][Q]);let PRK=1;   // PRK: render-resolution scale, lowered on the fly when frames get slow
+const PR=Math.min(devicePixelRatio||1,[1,COARSE?1.5:1.25,1.75][Q]);let PRK=1;   // PRK: render-resolution scale, lowered on the fly when frames get slow
 renderer.setPixelRatio(PR);
 if(HDR_OK){renderer.outputEncoding=THREE.LinearEncoding;renderer.toneMapping=THREE.NoToneMapping;}   // tone mapping happens in the final pass
 else{renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;}
@@ -335,7 +340,7 @@ function finalizeStatic(){
     e.wp=wp;e.wn=wn;e.uv=uv;
     const mat=e.lm?e.mat:DY(e.mat);
     const key=mat.uuid+(e.cast?'c':'n')+(e.recv?'r':'x')+e.zone;   // one mesh per material and room: rooms out of view are culled
-    let gp=groups.get(key);if(!gp){gp={mat,cast:e.cast,recv:e.recv,lm:e.lm,list:[],n:0};groups.set(key,gp);}
+    let gp=groups.get(key);if(!gp){gp={mat,cast:e.cast&&(!e.zone||e.zone==='det'),recv:e.recv,lm:e.lm,list:[],n:0};groups.set(key,gp);}
     gp.list.push(e);gp.n+=cnt;}
   let tris=0;
   for(const gp of groups.values()){
@@ -1925,7 +1930,7 @@ function makeFly(gold){if(!flyWing)flyWing=new THREE.MeshBasicMaterial({map:flyW
     for(let k=0;k<3;k++){const l=new THREE.Mesh(new THREE.CylinderGeometry(0.00018,0.00018,0.006,4),flyLeg);l.position.set(s*0.0035,-0.0032,0.003-k*0.0028);l.rotation.z=s*0.7;g.add(l);}}
   const wg=new THREE.PlaneGeometry(0.0105,0.005);wg.translate(0.0052,0,0);wg.rotateX(-Math.PI/2);
   const w1=new THREE.Mesh(wg,flyWing),w2=new THREE.Mesh(wg,flyWing);w1.position.set(0.001,0.0034,0.001);w2.position.set(-0.001,0.0034,0.001);w1.rotation.y=0.9;w2.rotation.y=Math.PI-0.9;g.add(w1);g.add(w2);g.userData.w=[w1,w2];
-  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:texGlow,color:gold?0xffd060:0xfff4c0,transparent:true,opacity:gold?.8:.28,depthWrite:false}));glow.scale.set(0.05,0.05,1);g.add(glow);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:texGlow,color:gold?0xffd060:0xfff4c0,transparent:true,opacity:gold?.8:.28,depthWrite:false}));glow.scale.set(0.05,0.05,1);g.userData.det=g.children.filter(c=>c!==ab&&c!==w1&&c!==w2);g.userData.lod=2;g.add(glow);
   bakeGroup(g,[w1,w2]);g.traverse(o=>{if(o.isMesh)o.castShadow=false;});scene.add(g);return g;}
 function buildFlies(){FLY_SPOTS.forEach((s,i)=>FLIES.push({home:V3(s[0],s[1],s[2]),pos:V3(),mesh:makeFly(false),ph:i*1.7,eaten:false,pull:false}));
   FLY_HOUSE.forEach((s,i)=>FLIES.push({home:V3(s[0],s[1],s[2]),pos:V3(),mesh:makeFly(false),ph:i*2.3+1,eaten:false,pull:false,house:true}));
@@ -1938,6 +1943,10 @@ function updFlies(dt,t){
     if(f.pull){_v.subVectors(sp,f.pos);const d=_v.length();if(d<0.02){eatFly(f);continue;}f.pos.addScaledVector(_v,Math.min(1,3.2*dt/d));}
     else{const r=f.gold?0.03:0.045;f.pos.set(f.home.x+Math.sin(t*1.3+f.ph)*r,f.home.y+Math.sin(t*2.3+f.ph)*0.02,f.home.z+Math.cos(t*1.7+f.ph)*r);
       if(f.pos.distanceTo(sp)<0.04)eatFly(f);}
+    // far flies are a glowing dot: body and wings within 9 m, legs, eyes and head only within 1 m (a fly is 14 separate parts)
+    {const d2=f.pos.distanceToSquared(camera.position),lod=d2<1?2:d2<81?1:0,u=f.mesh.userData;
+      if(lod!==u.lod){u.lod=lod;for(const c of u.det)c.visible=lod>1;for(const c of f.mesh.children)if(u.det.indexOf(c)<0&&!c.isSprite)c.visible=lod>0;}
+      if(!lod){f.mesh.position.copy(f.pos);continue;}}
     f.mesh.position.copy(f.pos);f.mesh.rotation.y=Math.atan2(Math.cos(t*1.3+f.ph),-Math.sin(t*1.7+f.ph));
     const fl=Math.sin(t*90)*0.7+0.2;f.mesh.userData.w[0].rotation.z=fl;f.mesh.userData.w[1].rotation.z=fl;}
 }
@@ -2197,7 +2206,7 @@ function webCat(){if(C.webCool>0){toast('Кот ещё не отошёл от п
    The scene is rendered in linear HDR into a half-float target (4× MSAA on high). Then, by quality level:
    sun shafts (ray-marched through the sun's shadow map), depth of field (the far room goes soft like in a macro shot),
    bloom (windows and sunlit things glow), and a final pass with exposure, ACES tone mapping, grade, vignette, grain, FXAA. */
-const POST={lumRef:0.12,on:HDR_OK,exposure:1.0,expT:1.0,bloom:Q>0,dof:Q>1&&!COARSE,shafts:Q>0,fxaa:Q===1,msaa:Q>1,w:0,h:0,
+const POST={shN:0,lumRef:0.12,on:HDR_OK,exposure:1.0,expT:1.0,bloom:Q>0,dof:Q>1&&!COARSE,shafts:Q>0,fxaa:Q===1,msaa:Q>1,w:0,h:0,
   cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),scene:new THREE.Scene(),quad:null,rt:null,rtB:null,rtL:null,mips:[],rtS:null,rtS2:null};
 const FS_VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
 function fsMat(frag,uni,defs){return new THREE.ShaderMaterial({vertexShader:FS_VERT,fragmentShader:frag,uniforms:uni,defines:defs||{},depthTest:false,depthWrite:false});}
@@ -2291,7 +2300,7 @@ function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.
   if(!POST.on)return;
   const pw=Math.max(2,Math.round(w*PR*PRK)),ph=Math.max(2,Math.round(h*PR*PRK));POST.w=pw;POST.h=ph;
   [POST.rt,POST.rtB,POST.rtL,POST.rtS,POST.rtS2].concat(POST.mips).forEach(r=>{if(r){if(r.depthTexture)r.depthTexture.dispose();r.dispose();}});
-  const needDepth=POST.dof||POST.shafts;
+  const needDepth=true;   // always a depth texture: with a plain depth buffer some photo textures get swapped (seen in r128 after switching the sun rays off)
   POST.rt=hdrRT(pw,ph,{depth:true,depthTex:needDepth,msaa:POST.msaa});
   POST.rtB=POST.dof?hdrRT(pw,ph):null;
   POST.rtL=POST.fxaa?new THREE.WebGLRenderTarget(pw,ph,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false}):null;
@@ -2301,7 +2310,9 @@ function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.
 addEventListener('resize',resize);resize();
 function pass(mat,target){POST.quad.material=mat;renderer.setRenderTarget(target);renderer.render(POST.scene,POST.cam);}
 function renderFrame(t,focus){
-  if(SHADOWS)renderer.shadowMap.needsUpdate=true;
+  // the sun shadow map only covers the children's room: redraw it only while something there can move in view
+  if(SHADOWS){const p=camera.position,b=LIGHT.sunBox,m=1.2;
+    if(POST.shN<3||(p.x>b[0]-m&&p.x<b[1]+m&&p.z>b[2]-m&&p.z<b[3]+m)||(POST.shN%30)===0)renderer.shadowMap.needsUpdate=true;POST.shN++;}
   if(!POST.on){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
   POST.exposure+=(POST.expT-POST.exposure)*0.04;
   renderer.setRenderTarget(POST.rt);renderer.render(scene,camera);
@@ -2322,7 +2333,7 @@ function renderFrame(t,focus){
     for(let i=m.length-1;i>0;i--){PM.upAdd.uniforms.tColor.value=m[i].texture;PM.upAdd.uniforms.uTx.value.set(1/m[i].width,1/m[i].height);pass(PM.upAdd,m[i-1]);}
     renderer.autoClear=true;
     PM.final.uniforms.tBloom.value=m[0].texture;}
-  if(POST.auto&&(POST.ef++%8)===0){PM.down.uniforms.tColor.value=src;PM.down.uniforms.uTx.value.set(4/POST.w,4/POST.h);pass(PM.down,POST.rtE1);
+  if(POST.auto&&(POST.ef++%24)===0){PM.down.uniforms.tColor.value=src;PM.down.uniforms.uTx.value.set(4/POST.w,4/POST.h);pass(PM.down,POST.rtE1);
     PM.lum.uniforms.tColor.value=POST.rtE1.texture;pass(PM.lum,POST.rtE);
     renderer.readRenderTargetPixels(POST.rtE,0,0,8,8,POST.ebuf);let a=0,w=0;
     for(let y=0;y<8;y++)for(let x=0;x<8;x++){const k=1.0-0.09*(Math.abs(x-3.5)+Math.abs(y-3.5));a+=POST.ebuf[(y*8+x)*4]*k;w+=k;}
@@ -2338,15 +2349,22 @@ if(POST.on){ // additive upsample (blends into the target, so no extra buffers a
 }
 
 /* ---------- Keeping it smooth: if frames are slow, first render fewer pixels, then drop to a simpler graphics level ---------- */
-const PERF={t:0,n:0,warm:2.5,told:false};
+const PERF={t:0,n:0,warm:2.5,told:false,step:0};
 function perfTick(raw,inMenu){
   if(!S.qAuto||BAKING||document.hidden||raw>0.5)return;
   if(PERF.warm>0){PERF.warm-=raw;return;}
-  PERF.t+=raw;PERF.n++;if(PERF.t<3)return;
-  const fps=PERF.n/PERF.t;PERF.t=0;PERF.n=0;
-  if(fps>=27)return;
-  if(POST.on&&PRK>0.62){PRK=Math.max(0.6,PRK*0.8);resize();PERF.warm=1;}
-  else if(Q>0){S.q=String(Q-1);save();if(inMenu)location.reload();else if(!PERF.told){PERF.told=true;toast('Графика станет проще при следующем запуске');}}
+  PERF.t+=raw;PERF.n++;if(PERF.t<2)return;
+  const fps=PERF.n/PERF.t;PERF.t=0;PERF.n=0;PERF.fps=fps;
+  if(fps>=44||!POST.on&&fps>=27)return;
+  // cheap things first, right away, without a restart: blur and smoothing, then fewer pixels, then the sun rays
+  if(POST.on){
+    if(POST.dof||POST.msaa){POST.dof=false;if(POST.msaa){POST.msaa=false;POST.fxaa=true;}resize();PERF.warm=1;return;}
+    if(PRK>0.82){PRK=0.8;resize();PERF.warm=1;return;}
+    if(fps>=30)return;
+    if(PRK>0.66){PRK=0.64;resize();PERF.warm=1;return;}
+    if(POST.shafts){POST.shafts=false;PM.final.uniforms.uShaft.value=0;PM.final.uniforms.tShaft.value=null;resize();PERF.warm=1;return;}
+  }
+  if(fps<27&&Q>0){S.q=String(Q-1);save();if(inMenu)location.reload();else if(!PERF.told){PERF.told=true;toast('Графика станет проще при следующем запуске');}}
 }
 
 /* ---------- Sound: tiny WebAudio synth, no files ---------- */
@@ -2573,7 +2591,7 @@ function boot(){if(booted)return;booted=true;
 if(loading<=0)boot();else onReady.push(boot);
 menu();
 let last=performance.now(),secretShown=false,tAll=0,hudZone=null,hudFly=null;const HINT0=$('hint').textContent;
-let frozen=false;
+let frozen=false,hudN=0;
 function frame(now){requestAnimationFrame(frame);
   let dt=(now-last)/1000;last=now;if(!frozen)perfTick(dt,!running);if(dt>0.05)dt=0.05;if(dt<=0)return;tAll+=dt;
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0;}
@@ -2590,6 +2608,7 @@ function frame(now){requestAnimationFrame(frame);
     updCamera(dt);computeAim();updEnv(camera.position);
     if(HOUSE.drawTV&&(HOUSE.tvT-=dt)<0){HOUSE.tvT=0.2;HOUSE.drawTV(tAll);}
     // HUD
+    if((hudN++%6)===0){   // ten times a second is plenty for the text on screen
     $('hearts').innerHTML='♥'.repeat(Math.max(0,SP.hp))+'<i>'+'♥'.repeat(Math.max(0,3-SP.hp))+'</i>';
     $('flies').innerHTML='Мухи: <b>'+flyEaten+'</b> / '+flyGoal;
     { const zn=zoneAt(SP.p.x,SP.p.z,0.16);if(zn&&zn!==hudZone){hudZone=zn;}
@@ -2600,6 +2619,7 @@ function frame(now){requestAnimationFrame(frame);
       $('wing').hidden=!wingLimit;if(wingLimit){$('wingBar').style.width=Math.round(SP.wing*100)+'%';$('wing').classList.toggle('low',SP.wing<0.25);} }
     $('htime').textContent=fmt(tGame);$('safe').hidden=!(SP.safe||SP.inPack);$('safe').textContent=SP.inPack?'СЕКРЕТНАЯ ЗОНА':'БЕЗОПАСНО · кот не достанет';
     $('hheld').textContent=catOn?({wander:'кот гуляет',sleep:'кот спит',hunt:'КОТ ОХОТИТСЯ',watch:'кот ждёт внизу',crouch:'КОТ ГОТОВИТСЯ К ПРЫЖКУ',pounce:'ПРЫЖОК!',stuck:'кот в паутине',scared:'кот убегает',toy:'кот играет'}[C.state]||''):'';
+    }
     // fly buzz louder when a fly is near the camera
     if(wingG){const wk=WING.k,sp=SP.v.length();wingG.gain.value=lerp(wingG.gain.value,wk*(0.05+Math.min(0.05,sp*0.03)),0.2);wingO.frequency.value=88+sp*16;wingF.frequency.value=520+sp*260;}
     if(buzzG){let nd=9;for(const f of FLIES)if(!f.eaten)nd=Math.min(nd,f.pos.distanceTo(camera.position));buzzG.gain.value=lerp(buzzG.gain.value,clamp(0.05-nd*0.06,0,0.05),0.1);}
