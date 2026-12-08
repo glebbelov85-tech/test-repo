@@ -20,6 +20,57 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 .btn.green { background: #4cc257; box-shadow: 0 1.2vmin 0 #2e8b3a, 0 1.6vmin 4vmin rgba(0,0,0,.22); }
 #top, #fin, #start { position: fixed; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 #top.on, #fin.on, #start.on { opacity: 1; visibility: visible; }
+#lvl { position: fixed; right: calc(2vmin + env(safe-area-inset-right)); top: calc(2vmin + env(safe-area-inset-top)); display: flex; gap: 1.4vmin; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; pointer-events: none; }
+#lvl.on { opacity: 1; visibility: visible; }
+#lvl .btn { position: relative; width: 11.5vmin; height: 11.5vmin; max-width: 92px; max-height: 92px; padding: 1.3vmin; background: rgba(255,255,255,.7); }
+#lvl .btn svg { opacity: .45; }
+#lvl .btn.sel { background: #fff; outline: .7vmin solid #ffb300; } #lvl .btn.sel svg { opacity: 1; }
+#lvl { flex-wrap: wrap; justify-content: flex-end; max-width: 46vmin; }
+#lvl .btn.age { display: flex; align-items: center; justify-content: center; padding: 0; font: 900 5.4vmin "Arial Rounded MT Bold","Nunito","Trebuchet MS",system-ui,sans-serif; color: #b0896a; pointer-events: auto; }
+#lvl .btn.age.sel { color: #e2574c; }
+#lvl .btn.age.gear { color: #9a8474; font-size: 6vmin; transition: transform .65s linear; } #lvl .btn.age.gear.hold { transform: rotate(180deg) scale(1.12); background: #fff; }
+#lvl .btn.age.pop { animation: popin .35s cubic-bezier(.3,1.6,.5,1); }
+@keyframes holdfill { from { box-shadow: inset 0 0 0 0 #ffcf5a; } to { box-shadow: inset 0 0 0 6vmin #ffcf5a; } }
+#lvl .par { flex-basis: 100%; text-align: right; pointer-events: auto; cursor: pointer; }
+#lvl .par { font: 700 2.6vmin system-ui,sans-serif; color: #7a5a44; } #lvl .par::before { content: ''; }
+#lvl.on .par { display: block; }
+#lvl .par { background: none; } #lvl .par { text-decoration: underline; padding: .6vmin 1vmin; }
+#par { position: fixed; inset: 0; z-index: 30; display: none; background: rgba(60,40,30,.45); overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 3vmin; box-sizing: border-box; }
+#par.on { display: block; }
+#par .card { position: relative; max-width: 760px; margin: 0 auto; background: #fffaf0; border-radius: 24px; padding: 22px 26px 26px; font: 16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color: #4a3528; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+#par .card.small { max-width: 520px; margin-top: 8vh; text-align: center; }
+#par h2 { margin: 0 0 12px; font-size: 26px; color: #e2574c; } #par h3 { margin: 18px 0 8px; font-size: 18px; color: #7a4a2a; }
+#par p { margin: 8px 0; } #par .dim { color: #8a7566; font-size: 14px; }
+#par .x { position: absolute; right: 14px; top: 12px; width: 44px; height: 44px; border-radius: 50%; background: #ffe0b2; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; }
+#par .ages { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 10px 0; }
+#par .ab { padding: 14px 22px; border-radius: 18px; background: #fff; border: 3px solid #ffd9a0; font-weight: 800; font-size: 20px; cursor: pointer; }
+#par .ab.sel { background: #ffcf5a; border-color: #ffb300; }
+#par table { width: 100%; border-collapse: collapse; font-size: 14px; } #par th, #par td { border: 1px solid #f0dcc0; padding: 6px 8px; text-align: left; vertical-align: top; } #par th { background: #fff0d6; }
+#rsk { position: fixed; inset: 0; background: #fff7e6; display: none; z-index: 10; }
+#rsk.on { display: block; }
+#rsk canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; }
+#rsk .btn { width: 13vmin; height: 13vmin; max-width: 100px; max-height: 100px; top: calc(2.5vmin + env(safe-area-inset-top)); }
+#rsk .btn.home { left: calc(2.5vmin + env(safe-area-inset-left)); background: #ffe0b2; } #rsk .btn.next { right: calc(2.5vmin + env(safe-area-inset-right)); }
+#prp { position: fixed; inset: 0; background: #fffdf5; display: none; z-index: 10; }
+#prp.on { display: block; }
+#prp canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; }
+#prp .btn { width: 13vmin; height: 13vmin; max-width: 100px; max-height: 100px; top: calc(2.5vmin + env(safe-area-inset-top)); }
+#prp .btn.home { left: calc(2.5vmin + env(safe-area-inset-left)); background: #ffe0b2; } #prp .btn.next { right: calc(2.5vmin + env(safe-area-inset-right)); }
+#ris { position: fixed; inset: 0; background: #fffdf5; display: none; z-index: 10; }
+#ris.on { display: block; }
+#ris canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; }
+#ro { pointer-events: none; }
+#pal { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1.3vmin; padding: 1.3vmin calc(25vmin + env(safe-area-inset-right)) calc(1.6vmin + env(safe-area-inset-bottom)) calc(25vmin + env(safe-area-inset-left)); background: rgba(255,236,200,.94); box-shadow: 0 -0.6vmin 2vmin rgba(0,0,0,.1); }
+#rL, #rR { position: absolute; top: 0; bottom: 0; display: grid; align-content: center; justify-content: center; gap: 1.4vmin; padding: 1.4vmin; background: rgba(255,236,200,.94); box-shadow: 0 0 2vmin rgba(0,0,0,.1); z-index: 1; }
+#rL { left: 0; grid-template-columns: repeat(2, auto); padding-left: calc(1.4vmin + env(safe-area-inset-left)); }
+#rR { right: 0; grid-template-columns: auto; padding-right: calc(1.4vmin + env(safe-area-inset-right)); }
+#ris .btn { position: relative; width: 10.6vmin; height: 10.6vmin; max-width: 76px; max-height: 76px; padding: 1.5vmin; pointer-events: auto; transition: transform .12s; }
+#pal .btn.ink { width: 8.4vmin; height: 8.4vmin; max-width: 60px; max-height: 60px; border: .7vmin solid #fff; padding: 0; }
+#pal .btn.sel { outline: .8vmin solid #5d3a24; transform: translateY(-1.2vmin) scale(1.08); }
+#ris .btn.tsel { outline: .8vmin solid #ff8a1c; transform: scale(1.1); background: #fff7d6; }
+#ris .btn.dim { opacity: .4; }
+#ris .btn.home { background: #ffe0b2; }
+@media (orientation: portrait) { #rL, #rR { bottom: 26vmin; } #pal { padding-left: 1.3vmin; padding-right: 1.3vmin; } }
 #bHome { left: calc(2.5vmin + env(safe-area-inset-left)); top: calc(2.5vmin + env(safe-area-inset-top)); }
 #bRep { right: calc(2.5vmin + env(safe-area-inset-right)); top: calc(2.5vmin + env(safe-area-inset-top)); }
 #stars { position: absolute; left: 50%; top: calc(3.5vmin + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 1.2vmin; background: rgba(255,255,255,.35); padding: 1.2vmin 2.4vmin; border-radius: 6vmin; }
@@ -50,13 +101,24 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 </div>
 <div id="start">
   <div class="btn green" id="bPlay"><svg viewBox="0 0 100 100"><path d="M36 24 L78 50 L36 76Z" fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round"/></svg></div>
-  <div id="ver">v2.1</div>
+  <div id="ver">v6.0.1</div>
 </div>
+<div id="lvl"></div>
+<div id="par"></div>
+<div id="ris"><canvas id="rc"></canvas><canvas id="ro"></canvas><div id="pal"></div><div id="rL"></div><div id="rR"></div></div>
+<div id="prp"><canvas id="pc"></canvas></div>
+<div id="rsk"><canvas id="kc"></canvas></div>
 <div id="wipe"></div>
 <script src="three.min.js"></script>
-<script src="frazy.js?v=2.1"></script>
-<script src="voice/zapisi.js?v=2.1"></script>
-<script src="modeli.js?v=2.1"></script>
-<script src="igra.js?v=2.1"></script>
+<script src="nastroyki.js?v=6.0.1"></script>
+<script src="frazy.js?v=6.0.1"></script>
+<script src="voice/zapisi.js?v=6.0.1"></script>
+<script src="modeli.js?v=6.0.1"></script>
+<script src="igra.js?v=6.0.1"></script>
+<script src="komnaty2.js?v=6.0.1"></script>
+<script src="propis.js?v=6.0.1"></script>
+<script src="raskraska.js?v=6.0.1"></script>
+<script src="mesta.js?v=6.0.1"></script>
+<script src="dom.js?v=6.0.1"></script>
 </body>
 </html>

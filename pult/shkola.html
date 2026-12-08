@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Школа фокусов - Пульт иллюзий</title>
+<meta name="description" content="Школа фокусов: курс из 8 уроков, 57 знаменитых фокусов по шагам, репетиция, своё выступление и диплом фокусника.">
+<link rel="stylesheet" href="shkola.css?v=21">
+<link rel="stylesheet" href="magia.css?v=21">
+</head>
+<body class="shk no-curtain">
+
+<header class="hero">
+  <div class="hero-txt">
+    <div class="hero-kicker">✦ пульт иллюзий · обучение ✦</div>
+    <h1>Школа фокусов</h1>
+    <p>Здесь учат показывать чудеса. Восемь уроков от первого фокуса до собственного выступления, <b id="hTotal">57</b> знаменитых трюков по шагам, репетиция перед показом и диплом фокусника в конце.</p>
+    <div class="hero-btns"><button class="btn gold" id="hStart">🎓 Продолжить учёбу</button><button class="btn" id="hLucky">🎲 Фокус наугад</button></div>
+  </div>
+  <div class="sk-rank">
+    <div class="sk-rank-t">Ваш ранг: <b id="skRank"></b></div>
+    <div class="sk-bar"><i id="skBar"></i></div>
+    <div class="sk-rank-n" id="skCount"></div>
+    <div class="shk-medals" id="skMedals" title="Значки за пройденные уроки и экзамен"></div>
+  </div>
+</header>
+
+<nav class="topnav" id="topnav">
+  <a data-tab="kurs">🎓 Курс</a>
+  <a data-tab="vse">📚 Все фокусы</a>
+  <a data-tab="show">🎬 Моё выступление</a>
+  <a data-tab="exam">📜 Кодекс и экзамен</a>
+  <span class="nav-sep"></span>
+  <a id="voiceBtn" title="Читать шаги вслух">🔈 Голос: выкл</a>
+  <a class="back" href="index.html#shkola">← Пульт иллюзий</a>
+</nav>
+
+<main>
+  <section class="view" id="v-kurs"></section>
+  <section class="view" id="v-vse"></section>
+  <section class="view" id="v-show"></section>
+  <section class="view" id="v-exam"></section>
+</main>
+
+<div class="sk-modal" id="skModal"><div class="sk-book" id="skBook"></div></div>
+
+<script src="shkola-data.js?v=21"></script>
+<script src="shkola-page.js?v=21"></script>
+<script src="magia.js?v=21"></script>
+</body>
+</html>

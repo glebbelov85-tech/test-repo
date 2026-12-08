@@ -54,7 +54,7 @@ const U = (() => {
 const MODELI = (() => {
   const { mat, box, sph, cyl, cone, tor, grp, rod } = U;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  let grime = null, fuzz = null;
+  let grime = null, fuzz = null, rough = null;
   const furCache = {};
   // обшивка: грязные пятна + мелкий ворс
   function fm(color, o = {}) {
@@ -77,14 +77,27 @@ const MODELI = (() => {
         }
       });
       grime.wrapS = grime.wrapT = THREE.RepeatWrapping;
-      fuzz = new THREE.CanvasTexture(U.canvas(128, 128, (g, w, h) => {
-        const im = g.createImageData(w, h);
-        for (let i = 0; i < im.data.length; i += 4) { const v = 90 + Math.random() * 165; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
-        g.putImageData(im, 0, 0);
+      // ворс: много коротких штрихов разной яркости -> карта нормалей
+      const fc = U.canvas(256, 256, (g, w, h) => {
+        g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+        g.lineCap = 'round';
+        for (let i = 0; i < 5200; i++) {
+          const x = Math.random() * w, y = Math.random() * h, L = 4 + Math.random() * 9, a = Math.PI / 2 + (Math.random() - 0.5) * 1.1;
+          const v = Math.random() < 0.5 ? 255 : 0;
+          g.strokeStyle = `rgba(${v},${v},${v},${0.1 + Math.random() * 0.3})`; g.lineWidth = 0.7 + Math.random() * 1.1;
+          for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * L, y + oy + Math.sin(a) * L); g.stroke(); }
+        }
+      });
+      fuzz = U.normalMap(fc, 2.6);
+      fuzz.wrapS = fuzz.wrapT = THREE.RepeatWrapping; fuzz.repeat.set(3, 3);
+      // потёртости: где-то ворс вытерся до блеска
+      rough = new THREE.CanvasTexture(U.canvas(128, 128, (g, w, h) => {
+        g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 26; i++) { const x = Math.random() * w, y = Math.random() * h, r = 5 + Math.random() * 20; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(110,110,110,0.8)'); gr.addColorStop(1, 'rgba(110,110,110,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
       }));
-      fuzz.wrapS = fuzz.wrapT = THREE.RepeatWrapping;
+      rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
     }
-    const m = new THREE.MeshStandardMaterial(Object.assign({ color, map: grime, bumpMap: fuzz, bumpScale: 0.004, roughness: 0.78, metalness: 0.0 }, o));
+    const m = new THREE.MeshStandardMaterial(Object.assign({ color, map: grime, normalMap: fuzz, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: rough, roughness: 0.95, metalness: 0.0 }, o));
     furCache[key] = m; return m;
   }
   const steel = () => mat(0x4d5157, { metalness: 0.9, roughness: 0.38 });
@@ -100,6 +113,8 @@ const MODELI = (() => {
     eyeMats.push(em);
     sph(e, r * 0.56, em, 0, 0, r * 0.6, 12);
     sph(e, r * 0.24, mat(0x050505, { roughness: 0.2 }), 0, 0, r * 1.02, 8);
+    tor(e, r * 0.5, r * 0.05, mat(0x0a0808, { roughness: 0.4 }), 0, 0, r * 0.84);
+    sph(e, r * 0.09, new THREE.MeshBasicMaterial({ color: 0xffffff }), r * 0.22, r * 0.25, r * 1.12, 6);
     if (o.lid !== undefined && o.lidM) {
       const lid = new THREE.Mesh(new THREE.SphereGeometry(r * 1.1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), o.lidM);
       lid.rotation.set(o.lid, 0, (x > 0 ? -1 : 1) * (o.slant || 0)); e.add(lid);
@@ -142,6 +157,9 @@ const MODELI = (() => {
     sph(hand, 0.09 * s, handM, 0, 0, 0, 10).scale.set(1, 0.85, 0.7);
     for (let i = -1; i <= 1; i++) { const f = cyl(hand, 0.026 * s, 0.022 * s, 0.11 * s, handM, i * 0.05 * s, -0.09 * s, 0.01 * s, 6); f.rotation.z = -i * 0.25; }
     cyl(hand, 0.026 * s, 0.022 * s, 0.08 * s, handM, -side * 0.085 * s, -0.02 * s, 0.03 * s, 6).rotation.z = -side * 1.0;
+    const sm = mat(0x0d0b0a, { roughness: 1 });
+    [[-0.04, 0.092], [-0.3, 0.082], [-0.37, 0.09], [-0.6, 0.072]].forEach(([y, r]) => { if (o.bare && y < -0.35) return; const t = tor(A, r * s, 0.006 * s, sm, 0, y * s, 0); t.rotation.x = Math.PI / 2; });
+    [-1, 1].forEach(k => sph(A, 0.014 * s, st, k * 0.062 * s, -0.33 * s, 0, 6));
     A.rotation.z = side * 0.12; A.userData.hand = hand;
     return A;
   }
@@ -153,6 +171,9 @@ const MODELI = (() => {
     sph(L, 0.05 * s, st, 0, -legH * 0.92, 0, 8);
     const foot = sph(L, 0.13 * s, footM, 0, -legH + 0.065 * s, 0.07 * s, 12); foot.scale.set(1.05, 0.5, 1.6);
     for (let i = -1; i <= 1; i++) sph(L, 0.045 * s, footM, i * 0.07 * s, -legH + 0.05 * s, 0.26 * s, 8);
+    const sm = mat(0x0d0b0a, { roughness: 1 });
+    [[-0.03, 0.127], [-0.455, 0.112], [-0.545, 0.107], [-0.895, 0.092]].forEach(([y, r]) => { const t = tor(L, r * s, 0.006 * s, sm, 0, y * legH, 0); t.rotation.x = Math.PI / 2; });
+    [-1, 1].forEach(k => sph(L, 0.016 * s, st, k * 0.075 * s, -legH * 0.5, 0, 6));
     return L;
   }
 
@@ -170,6 +191,9 @@ const MODELI = (() => {
     U.add(body, new THREE.LatheGeometry(pts, 22), fur);
     sph(body, 0.27 * s, belly, 0, torsoH * 0.42, 0.15 * s).scale.set(1, 1.25, 0.6);
     const seam = tor(body, 0.378 * s, 0.006 * s, mat(0x0d0b0a, { roughness: 1 }), 0, 0.2 * s, 0); seam.rotation.x = Math.PI / 2;
+    const seam2 = tor(body, 0.33 * s, 0.005 * s, mat(0x0d0b0a, { roughness: 1 }), 0, 0.62 * s, 0); seam2.rotation.x = Math.PI / 2;
+    const hatch = box(body, 0.26 * s, 0.3 * s, 0.03 * s, st, 0, 0.42 * s, -0.365 * s); hatch.rotation.x = 0.06;
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, c]) => sph(body, 0.014 * s, mat(0x9a9da2, { metalness: 0.9, roughness: 0.3 }), a * 0.105 * s, (0.42 + c * 0.125) * s, -0.385 * s, 6));
     // железная шея
     cyl(body, 0.065 * s, 0.075 * s, 0.26 * s, st, 0, 0.93 * s, 0, 10);
     for (let i = 0; i < 2; i++) { const r = tor(body, 0.075 * s, 0.014 * s, st, 0, (0.88 + i * 0.07) * s, 0); r.rotation.x = Math.PI / 2; }
