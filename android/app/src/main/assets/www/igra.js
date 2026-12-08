@@ -1,12 +1,12 @@
 // «Ночная смена» — логика: ночь до 6 утра, энергия, двери, свет, камеры и повадки десяти аниматроников.
 'use strict';
 (() => {
-  const VERSION = '0.3';
+  const VERSION = '0.4';
   const $ = (id) => document.getElementById(id);
   const R = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  $('ver').textContent = 'версия ' + VERSION + ' · тест';
+  $('ver').textContent = 'версия ' + VERSION;
 
   // ---------------- рендер и мир ----------------
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]shot/.test(location.search) });
@@ -645,6 +645,13 @@
     C.shadow.m.g.visible = !on && C.shadow.m.g.visible; shRefl.g.visible = !on && shRefl.g.visible;
   }
   const tmpL = new THREE.Vector3();
+  function accents(list, k = 1) {
+    M.acc.forEach((l, i) => {
+      const a = list && list[i];
+      if (!a) { l.intensity = 0; return; }
+      l.color.setHex(a[0]); l.position.set(a[1], a[2], a[3]); l.intensity = a[4] * k; l.distance = a[5];
+    });
+  }
   function aimCamLight(pos, look, dist, k) {
     M.camLight.position.copy(pos); M.camLight.target.position.copy(look); M.camLight.target.updateMatrixWorld();
     M.camLight.distance = dist; M.camLight.intensity = k; shadowOn(M.camLight);
@@ -654,7 +661,7 @@
     const dark = cam.side && G.wires[cam.side];
     tmpL.copy(cam.pos); tmpL.x += cam.lo[0]; tmpL.y += cam.lo[1]; tmpL.z += cam.lo[2];
     aimCamLight(tmpL, cam.look, cam.dist * 1.6, (dark ? 0.12 : 1.9) * (Math.random() < 0.02 ? 0.5 : 1));
-    officeLight(0);
+    officeLight(0); accents(dark ? null : cam.acc, 0.9 + Math.sin(time * 1.7) * 0.1);
     hideForCams(true);
     const rm = C.raccoon.m, rw = C.raccoon.st.wave > 0; rm.upper.forEach(o => o.visible = rw);
     CH.forEach(c => { if (c.id !== 'shadow') c.m.setGlow(c.id === 'raccoon' && !rw ? 0.2 : 1.5); });
@@ -663,7 +670,7 @@
     POST.render(scene, cam.cam, { mode: 1, time, grain: 0.08, glitch: G.glitch > 0 ? 1 : 0.025, dust: G.dust > 0 ? Math.min(1, G.dust * 4) * 0.97 : 0, dark: dark ? 1 : 0, exposure: 0.95, roll: G.glitch > 0 ? time * 3 : 0 });
     hideForCams(false);
     rm.upper.forEach(o => o.visible = true);
-    M.camLight.intensity = 0;
+    M.camLight.intensity = 0; accents(null);
     const ns = $('nosig');
     if (dark) { ns.hidden = false; ns.textContent = 'Свет в коридоре отключён'; }
     else ns.hidden = true;
@@ -697,29 +704,35 @@
     POST.render(scene, eye, { mode: 0, time, grain: 0.055, exposure: 1 });
   }
 
+  const SCARE_D = { hippo: 0.92, janitor: 0.76, peacock: 0.7, sheep: 0.66, postman: 0.74, monkey: 0.62 };
+  const headP = new THREE.Vector3();
   function renderScare(time) {
-    const c = scareModel;
-    const fwd = new THREE.Vector3(0, 0, -1).applyEuler(eye.rotation);
-    const p = eye.position.clone().addScaledVector(fwd, 0.85 + Math.max(0, 0.4 - scareT));
-    const sh = 0.05;
-    c.m.g.position.set(p.x + R(-sh, sh), eye.position.y - (c.h - 0.38) + R(-sh, sh), p.z);
-    c.m.g.rotation.set(0, -G.yaw, 0);
-    if (c.id === 'monkey') { c.m.g.position.y = eye.position.y + 1.35; }
+    const c = scareModel, g = c.m.g;
+    const fwd = new THREE.Vector3(0, 0, -1).applyEuler(eye.rotation.set(-0.06, -G.yaw, 0, 'YXZ'));
+    const d = (SCARE_D[c.id] || 0.62) + Math.max(0, 0.45 - scareT) * 1.6;
     if (c.id === 'janitor') c.st.crawl = false;
+    c.st.hang = c.id === 'monkey';
     if (c.id === 'shadow') c.m.setOpacity(0.9);
-    c.m.g.visible = true;
+    g.visible = true;
     c.m.anim(time * 3, c.st);
-    officeLight(Math.random() < 0.5 ? 1.3 : 0.15);
-    tmpL.copy(eye.position).addScaledVector(fwd, -0.1); tmpL.y -= 0.75;
-    aimCamLight(tmpL, tmpV.copy(p).setY(eye.position.y + (c.id === 'monkey' ? 0.3 : 0)), 5, Math.random() < 0.65 ? 2.2 : 0.5);   // свет снизу — самый жуткий
+    // ставим так, чтобы в кадре была именно голова — нос к носу
+    g.position.set(0, 0, 0); g.rotation.set(0, -G.yaw, 0); g.updateMatrixWorld(true);
+    (c.m.head || g).getWorldPosition(headP);
+    const sh = 0.035;
+    g.position.set(eye.position.x + fwd.x * d - headP.x + R(-sh, sh), eye.position.y - 0.1 - headP.y + R(-sh, sh), eye.position.z + fwd.z * d - headP.z);
+    const p = tmpV.set(eye.position.x + fwd.x * d, eye.position.y - 0.1, eye.position.z + fwd.z * d);
+    c.m.setGlow && c.id !== 'shadow' && c.m.setGlow(2.6 + Math.random() * 1.2);
+    officeLight(Math.random() < 0.5 ? 1.2 : 0.12);
+    tmpL.copy(eye.position).addScaledVector(fwd, -0.15); tmpL.y -= 0.85;
+    aimCamLight(tmpL, p, 5, Math.random() < 0.65 ? 2.0 : 0.45);   // свет снизу — самый жуткий
     shadowOn(M.lamp);
-    eye.rotation.set(-0.06 + R(-0.03, 0.03), -G.yaw + R(-0.03, 0.03), R(-0.04, 0.04), 'YXZ');
-    POST.render(scene, eye, { mode: 0, time, grain: 0.12, red: 0.25 + Math.random() * 0.3, exposure: 1.1 });
+    eye.rotation.set(-0.06 + R(-0.03, 0.03), -G.yaw + R(-0.03, 0.03), R(-0.05, 0.05), 'YXZ');
+    POST.render(scene, eye, { mode: 0, time, grain: 0.12, red: 0.22 + Math.random() * 0.3, exposure: 1.1, punch: 1 });
   }
 
   // меню: камера медленно плывёт по сцене
   function menuView(time) {
-    officeLight(0);
+    officeLight(0); accents(M.cams[0].acc, 1.2);
     aimCamLight(tmpL.set(2.8, 3.7, -24.5), tmpV.set(0, 1.6, -32.5), 22, 2.2 * (Math.random() < 0.03 ? 0.4 : 1));
     eye.position.set(Math.sin(time * 0.15) * 1.2, 2.4, -24.5);
     eye.rotation.set(-0.08, Math.sin(time * 0.1) * 0.12, 0, 'YXZ');
@@ -827,7 +840,7 @@
     show('noteS');
   }
   function begin() {
-    hideAll();
+    hideAll(); accents(null);
     newNight(pendingNight, pendingAI);
     eye.position.set(0, 1.32, 1.4);
     $('hud').hidden = false; $('camUI').hidden = true;

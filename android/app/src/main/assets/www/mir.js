@@ -297,7 +297,7 @@ const MIR = (() => {
       box(d, 0.12, 0.2, 1.3, haz, 0, -1.1, 0);
       return d;
     };
-    M.doorL = mkDoor(-1); M.doorR = mkDoor(1);
+    M.doorL = mkDoor(-1); M.doorR = mkDoor(1); M.doorL.userData.dyn = M.doorR.userData.dyn = true;
     // окно: рама и стекло
     const frameM = mat(0x2c2f33, { metalness: 0.5 });
     box(W, 3.3, 0.08, 0.2, frameM, 0, 1.0, -3); box(W, 3.3, 0.08, 0.2, frameM, 0, 2.3, -3);
@@ -309,7 +309,7 @@ const MIR = (() => {
     const grate = grp(W, 2.25, 0.5, -3.0);
     for (let i = 0; i < 6; i++) box(grate, 0.7, 0.03, 0.04, metal, 0, -0.25 + i * 0.1, 0);
     box(grate, 0.76, 0.04, 0.06, metal, 0, 0.32, 0); box(grate, 0.76, 0.04, 0.06, metal, 0, -0.32, 0);
-    M.flap = grp(W, 2.25, 1.35, -2.9);
+    M.flap = grp(W, 2.25, 1.35, -2.9); M.flap.userData.dyn = true;
     box(M.flap, 0.8, 0.66, 0.05, doorM, 0, 0, 0); box(M.flap, 0.8, 0.1, 0.06, haz, 0, -0.28, 0);
     // короб вентиляции за решёткой
     const duct = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 2.2), new THREE.MeshStandardMaterial({ color: 0x3c4046, side: THREE.BackSide, metalness: 0.5, roughness: 0.6 }));
@@ -335,7 +335,7 @@ const MIR = (() => {
     // вентилятор
     const fan = grp(W, 1.05, 0.84, -1.85);
     cyl(fan, 0.12, 0.15, 0.04, mat(0x2b2d30), 0, 0.02, 0); cyl(fan, 0.02, 0.02, 0.35, mat(0x2b2d30), 0, 0.2, 0);
-    M.fanBlades = grp(fan, 0, 0.42, 0.04);
+    M.fanBlades = grp(fan, 0, 0.42, 0.04); M.fanBlades.userData.dyn = true;
     for (let i = 0; i < 3; i++) { const bl = box(M.fanBlades, 0.06, 0.2, 0.01, mat(0x3a3d41), 0, 0.1, 0); bl.parent.remove(bl); const pv = grp(M.fanBlades); pv.rotation.z = i * 2.094; pv.add(bl); }
     tor(fan, 0.22, 0.008, mat(0x77797c, { metalness: 0.8 }), 0, 0.42, 0.06);
     // мелочи: кружка, бумаги, телефон, игрушка
@@ -353,16 +353,16 @@ const MIR = (() => {
     sph(lampG, 0.05, M.bulbM, 0, -0.52, 0, 10);
     // рисунки и плакаты
     const drawings = [['Мистер Сбой', '#7a4a20'], ['Лиса', '#c0531f'], ['Сова', '#6b6b6b'], ['Енотик', '#7b3fc4'], ['Бабушка', '#2a8a4a'], ['Павлин', '#1d5aa6']];
-    drawings.forEach(([t, c], i) => plane(W, 0.42, 0.33, tm(drawing(t, c)), -2.5 + (i % 3) * 0.55 + (i > 2 ? 3.5 : 0), 2.05 + (i % 2) * 0.38, 3.44, Math.PI));
-    plane(W, 0.7, 1.0, tm(poster(['УЛЫБАЙСЯ!', 'кафе «Карусель»', 'где детям', 'всегда весело'])), -2.94, 1.75, 1.6, Math.PI / 2);
-    plane(W, 0.7, 1.0, tm(poster(['ПРАВИЛА', '1. Не спать', '2. Беречь свет', '3. Не открывать', 'на стук'], '#d8d2c0')), 2.94, 1.75, 1.6, -Math.PI / 2);
+    drawings.forEach(([t, c], i) => plane(W, 0.42, 0.33, tm(drawing(t, c)), -2.5 + (i % 3) * 0.55 + (i > 2 ? 3.5 : 0), 2.05 + (i % 2) * 0.38, 3.41, Math.PI));
+    plane(W, 0.7, 1.0, tm(poster(['УЛЫБАЙСЯ!', 'кафе «Карусель»', 'где детям', 'всегда весело'])), -2.91, 1.75, 1.6, Math.PI / 2);
+    plane(W, 0.7, 1.0, tm(poster(['ПРАВИЛА', '1. Не спать', '2. Беречь свет', '3. Не открывать', 'на стук'], '#d8d2c0')), 2.91, 1.75, 1.6, -Math.PI / 2);
     plane(W, 0.9, 0.6, tm(drawing('С днём рождения!', '#d23b2c')), -2.2, 1.95, -2.92);
     // кнопки у дверей и на столе (по ним можно щёлкать)
     M.buttons = [];
     const btn = (p, x, y, z, ry, col, action) => {
       const bm = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.1 });
       const b = cyl(p, 0.07, 0.07, 0.05, bm, x, y, z, 16); b.rotation.z = Math.PI / 2; b.rotation.y = ry;
-      b.userData.action = action; b.userData.baseCol = col; M.buttons.push(b); return b;
+      b.userData.action = action; b.userData.baseCol = col; b.userData.dyn = true; M.buttons.push(b); return b;
     };
     [-1, 1].forEach(sd => {
       const px = sd * 2.93;
@@ -381,13 +381,14 @@ const MIR = (() => {
     [-1, 1].forEach(sd => {
       for (let i = 0; i < 4; i++) {
         const l = box(W, 0.28, 0.006, 0.2, letterM, sd * (2.5 - i * 0.12), 0.01, -1.0 + (i - 1.5) * 0.18);
-        l.rotation.y = Math.random() * 1.5; l.visible = false; M.letters[sd < 0 ? 'L' : 'R'].push(l);
+        l.rotation.y = Math.random() * 1.5; l.visible = false; l.userData.dyn = true; M.letters[sd < 0 ? 'L' : 'R'].push(l);
       }
     });
 
     // ================= ДВОР ЗА ОКНОМ =================
     const brick = tm(brickSet()); brick.userData.tile = 3;
     floor(W, -3, 3, -9, -3, -0.2, mat(0x1c1c1e, { roughness: 1 }));
+    const conc = tm(REKVIZIT.concrete()), concD = tm(REKVIZIT.concrete('#38342f'));
     wall(W, 'x', -9, -3, 3, 4.5, brick);
     for (let i = 0; i < 9; i++) cyl(W, 0.03, 0.03, 1.6, mat(0x3b3f44, { metalness: 0.6 }), -2.6 + i * 0.65, 0.6, -6.5, 6);
     box(W, 5.6, 0.05, 0.05, mat(0x3b3f44), 0, 1.35, -6.5); box(W, 5.6, 0.05, 0.05, mat(0x3b3f44), 0, 0.3, -6.5);
@@ -409,7 +410,7 @@ const MIR = (() => {
       floor(W, Math.min(xo, xi), Math.max(xo, xi), -16, 3.5, 0, fl, 1.2);
       box(W, 2.2, 0.1, 19.5, ceil, sd * 4.1, 3.65, -6.25);
       // плакаты в коридоре
-      plane(W, 0.8, 1.1, tm(poster(sd < 0 ? ['НЕ БЕГАТЬ', 'по коридорам!'] : ['ВЕСЕЛЬЕ', 'каждый день', 'с 10 до 21'], sd < 0 ? '#3a7bd5' : '#d23b2c', '#fff')), xi - sd * 0.09, 1.7, -7, sd < 0 ? Math.PI / 2 : -Math.PI / 2);
+      plane(W, 0.8, 1.1, tm(poster(sd < 0 ? ['НЕ БЕГАТЬ', 'по коридорам!'] : ['ВЕСЕЛЬЕ', 'каждый день', 'с 10 до 21'], sd < 0 ? '#3a7bd5' : '#d23b2c', '#fff')), xi + sd * 0.09, 1.7, -7, sd < 0 ? -Math.PI / 2 : Math.PI / 2);
       plane(W, 0.6, 0.45, tm(drawing(sd < 0 ? 'Мама' : 'Филин', '#333')), xo + sd * -0.09, 1.6, -12, sd < 0 ? Math.PI / 2 : -Math.PI / 2);
     });
     // лампы коридоров (их гасит Садовник-Бегемот)
@@ -424,7 +425,7 @@ const MIR = (() => {
 
     // ================= ПОДСОБКА =================
     wall(W, 'x', -12, -10, -5.2, 3, wl); wall(W, 'x', -6, -10, -5.2, 3, wl); wall(W, 'z', -10, -12, -6, 3, wl);
-    floor(W, -10, -5.2, -12, -6, 0, mat(0x3a3530, { roughness: 1 }));
+    floor(W, -10, -5.2, -12, -6, 0, conc, 2.5);
     box(W, 4.8, 0.1, 6, ceil, -7.6, 3.05, -9);
     for (let i = 0; i < 3; i++) { cyl(W, 0.22, 0.2, 0.35, mat(0x2d5fa8), -9.3 + i * 0.55, 0.18, -11.4); cyl(W, 0.015, 0.015, 1.4, mat(0x8a6a3a), -9.2 + i * 0.55, 0.9, -11.3, 6).rotation.z = 0.15; }
     box(W, 0.5, 2.2, 1.8, mat(0x4a4a4a, { metalness: 0.5 }), -9.7, 1.1, -8.2);
@@ -478,7 +479,7 @@ const MIR = (() => {
     }
 
     // ================= ЗА КУЛИСАМИ =================
-    floor(W, -3, 3, -41, -35, 0.6, mat(0x2a2522, { roughness: 1 }));
+    floor(W, -3, 3, -41, -35, 0.6, concD, 2.5);
     wall(W, 'z', -3, -41, -35, 3, wl, [], 0.6); wall(W, 'z', 3, -41, -35, 3, wl, [], 0.6); wall(W, 'x', -41, -3, 3, 3, wl, [], 0.6);
     box(W, 6, 0.1, 6, ceil, 0, 3.65, -38);
     // полки с запасными головами — жутковато
@@ -492,12 +493,13 @@ const MIR = (() => {
     box(W, 1.2, 0.8, 0.8, mat(0x4a3a2a), 2, 1.0, -36.5);
 
     // ================= ПИРАТСКАЯ БУХТА / ПОЧТА =================
+    const plankM = tm(REKVIZIT.planks());
     [-1, 1].forEach(sd => {
       const x0 = sd * 10, x1 = sd * 17;
       wall(W, 'x', -25, Math.min(x0, x1), Math.max(x0, x1), 3.2, sd < 0 ? wl2 : wlBlue);
       wall(W, 'x', -19, Math.min(x0, x1), Math.max(x0, x1), 3.2, sd < 0 ? wl2 : wlBlue);
       wall(W, 'z', x1, -25, -19, 3.2, sd < 0 ? wl2 : wlBlue);
-      floor(W, Math.min(x0, x1), Math.max(x0, x1), -25, -19, 0, sd < 0 ? mat(0x4a3420, { roughness: 0.8 }) : fl, 1.2);
+      floor(W, Math.min(x0, x1), Math.max(x0, x1), -25, -19, 0, sd < 0 ? plankM : fl, sd < 0 ? 2.2 : 1.2);
       box(W, 7, 0.1, 6, ceil, sd * 13.5, 3.25, -22);
     });
     // бухта: занавес, сундук, штурвал, бочки
@@ -521,7 +523,7 @@ const MIR = (() => {
     const vduct = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 14), vm); vduct.position.set(30, 0.5, -6); W.add(vduct);
     for (let i = 0; i < 7; i++) { const rib = tor(W, 0.72, 0.03, mat(0x2b2e33, { metalness: 0.6 }), 30, 0.5, -i * 2); }
     // ================= ТРУБЫ НАД ПОТОЛКОМ =================
-    floor(W, 42, 48, -8, 0, 0, mat(0x2a2a2a, { roughness: 1 }));
+    floor(W, 42, 48, -8, 0, 0, concD, 2.5);
     box(W, 6, 0.1, 8, ceil, 45, 1.45, -4);
     wall(W, 'x', -8, 42, 48, 1.4, wl); wall(W, 'x', 0, 42, 48, 1.4, wl); wall(W, 'z', 42, -8, 0, 1.4, wl); wall(W, 'z', 48, -8, 0, 1.4, wl);
     for (let i = 0; i < 4; i++) { const pp = cyl(W, 0.06 + i * 0.02, 0.06 + i * 0.02, 8, pipeM, 42.6 + i * 0.5, 1.3 - i * 0.04, -4, 10); pp.rotation.x = Math.PI / 2; }
@@ -545,6 +547,8 @@ const MIR = (() => {
     M.lightR = spot(0xfff0cc, 2.55, 2.55, -0.4, 4.6, 0.5, -1.5, 0.8, 0.5, 9, 1.2);
     M.lightW = spot(0xe8f0ff, 0, 0.95, -2.3, 0, 2.6, -5.5, 0.8, 0.6, 9, 1.2);
     M.camLight = spot(0xdfe8ff, 0, 3, 0, 0, 0, -1, 1.05, 0.65, 24, 1.1);
+    // два «кочующих» цветных огонька: для каждой камеры свои (прожекторы сцены, фонарь бухты…)
+    M.acc = [0, 1].map(() => { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(l); return l; });
     // конус света под лампой и пылинки в нём
     const coneM = new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: 0xffd9a8, fog: false });
     M.lampCone = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.9, 2.4, 28, 1, true), coneM); M.lampCone.position.set(0, 1.22, -1.0); W.add(M.lampCone);
@@ -556,18 +560,18 @@ const MIR = (() => {
 
     // ================= КАМЕРЫ =================
     M.cams = [
-      { id: 1, name: 'Сцена', lo: [2.6, 0, 0.5], pos: V(0, 3.7, -23.5), look: V(0, 1.7, -32.5), fov: 58, dist: 16, sees: ['stage'] },
-      { id: 2, name: 'Зал', lo: [-2.5, 0, -2], pos: V(8.6, 3.8, -16.6), look: V(-2, 0.4, -24), fov: 72, dist: 26, sees: ['hall'] },
-      { id: 3, name: 'Пиратская бухта', lo: [-1.2, 0, -1.6], pos: V(-10.6, 2.9, -19.4), look: V(-15, 0.9, -22.6), fov: 66, dist: 11, sees: ['cove'] },
-      { id: 4, name: 'Почта', lo: [1.2, 0, -1.6], pos: V(10.6, 2.9, -19.4), look: V(15, 0.9, -22.6), fov: 66, dist: 11, sees: ['mail'] },
-      { id: 5, name: 'Подсобка', lo: [-1.6, 0, -0.6], pos: V(-5.7, 2.8, -6.5), look: V(-8.6, 0.8, -10.6), fov: 68, dist: 10, sees: ['storage'] },
+      { id: 1, acc: [[0xffa050, -3.2, 3.3, -31.2, 1.3, 11], [0xc050ff, 3.2, 3.3, -31.2, 1.1, 11]], name: 'Сцена', lo: [2.6, 0, 0.5], pos: V(0, 3.7, -23.5), look: V(0, 1.7, -32.5), fov: 58, dist: 16, sees: ['stage'] },
+      { id: 2, acc: [[0xffc070, 0, 3.0, -22.5, 0.9, 16], [0x40ff80, 0, 3.3, -16.8, 0.5, 8]], name: 'Зал', lo: [-2.5, 0, -2], pos: V(8.6, 3.8, -16.6), look: V(-2, 0.4, -24), fov: 72, dist: 26, sees: ['hall'] },
+      { id: 3, acc: [[0xff8a2a, -13.6, 2.5, -22.2, 1.3, 8]], name: 'Пиратская бухта', lo: [-1.2, 0, -1.6], pos: V(-10.6, 2.9, -19.4), look: V(-15, 0.9, -22.6), fov: 66, dist: 11, sees: ['cove'] },
+      { id: 4, acc: [[0xffd9a0, 13.5, 2.6, -22, 0.9, 8]], name: 'Почта', lo: [1.2, 0, -1.6], pos: V(10.6, 2.9, -19.4), look: V(15, 0.9, -22.6), fov: 66, dist: 11, sees: ['mail'] },
+      { id: 5, acc: [[0xffc878, -7.6, 2.3, -9.2, 1.0, 7]], name: 'Подсобка', lo: [-1.6, 0, -0.6], pos: V(-5.7, 2.8, -6.5), look: V(-8.6, 0.8, -10.6), fov: 68, dist: 10, sees: ['storage'] },
       { id: 6, name: 'Левый коридор', lo: [-1.3, 0, 0.6], pos: V(-3.35, 3.4, -15.6), look: V(-4.3, 1.0, -8.5), fov: 60, dist: 14, sees: ['whall', 'wcorner'], side: 'L' },
       { id: 7, name: 'Левый угол', lo: [-1.3, 0, 0.6], pos: V(-3.35, 3.4, -9.5), look: V(-4.3, 0.9, -3.8), fov: 55, dist: 11, sees: ['wcorner'], side: 'L' },
       { id: 8, name: 'Правый коридор', lo: [1.3, 0, 0.6], pos: V(3.35, 3.4, -15.6), look: V(4.3, 1.0, -8.5), fov: 60, dist: 14, sees: ['ehall', 'ecorner'], side: 'R' },
       { id: 9, name: 'Правый угол', lo: [1.3, 0, 0.6], pos: V(3.35, 3.4, -9.5), look: V(4.3, 0.9, -3.8), fov: 55, dist: 11, sees: ['ecorner'], side: 'R' },
       { id: 10, name: 'Вентиляция', lo: [0.38, -0.25, -0.6], pos: V(30, 0.85, 0.6), look: V(30, 0.35, -12), fov: 62, dist: 15, sees: ['ventA', 'ventB'] },
       { id: 11, name: 'Трубы над офисом', lo: [-1.6, -0.1, -0.4], pos: V(47.6, 1.3, -0.2), look: V(43.5, 0.3, -6.5), fov: 70, dist: 12, sees: ['pipes', 'above'] },
-      { id: 12, name: 'За кулисами', lo: [-2.2, 0, -0.6], pos: V(2.6, 3.2, -35.4), look: V(-0.8, 1.2, -39.8), fov: 70, dist: 10, sees: ['back'] },
+      { id: 12, acc: [[0xff4030, 0, 3.0, -38.2, 0.9, 7]], name: 'За кулисами', lo: [-2.2, 0, -0.6], pos: V(2.6, 3.2, -35.4), look: V(-0.8, 1.2, -39.8), fov: 70, dist: 10, sees: ['back'] },
     ];
     M.cams.forEach(c => {
       c.cam = new THREE.PerspectiveCamera(c.fov, 16 / 9, 0.05, 80);
@@ -581,7 +585,7 @@ const MIR = (() => {
       hall: N([[-5.5, 0, -21], [-1.8, 0, -20.2], [2.2, 0, -23.8], [5.6, 0, -21.3], [-0.2, 0, -27], [-6.5, 0, -26.5], [6.8, 0, -27.2], [0.5, 0, -17.2]], V(8.6, 0, -16.6)),
       cove: N([[-14.8, 0, -22.3], [-13.5, 0, -23.5]], V(-10.6, 0, -19.4)),
       mail: N([[14.6, 0, -22.4], [13.2, 0, -23.4]], V(10.6, 0, -19.4)),
-      storage: N([[-8.3, 0, -10.6], [-7.2, 0, -11.2]], V(-5.7, 0, -6.5)),
+      storage: N([[-8.3, 0, -10.6], [-7.0, 0, -10.3]], V(-5.7, 0, -6.5)),
       back: N([[-0.6, 0.6, -39.4], [1.0, 0.6, -39.6]], V(2.6, 0, -35.4)),
       whall: N([[-4.2, 0, -11.2], [-4.55, 0, -12.6], [-3.8, 0, -13.6], [-4.4, 0, -10]], V(-4, 0, -16)),
       wcorner: N([[-4.25, 0, -4.4], [-4.6, 0, -5.5], [-3.75, 0, -6.2], [-4.5, 0, -3.5]], V(-4, 0, -9.5)),
@@ -608,7 +612,7 @@ const MIR = (() => {
       sph(y, 0.1, mat(yarnCols[i % 4], { roughness: 1 }), 0, 0, 0, 10);
       tor(y, 0.1, 0.012, mat(yarnCols[(i + 1) % 4]), 0, 0, 0).rotation.x = 1.2;
       const tail = box(y, 0.4, 0.01, 0.015, mat(yarnCols[i % 4]), 0.25, -0.09, 0.1); tail.rotation.y = 0.5;
-      y.visible = false; M.yarn[k] = y;
+      y.visible = false; y.userData.dyn = true; M.yarn[k] = y;
     });
     // ложные тени (провода перекушены)
     const silM = new THREE.MeshBasicMaterial({ map: silhouetteTex(), transparent: true, depthWrite: false, opacity: 0.85 });
@@ -617,7 +621,7 @@ const MIR = (() => {
       const s = sd < 0 ? 'L' : 'R';
       const a = plane(W, 1.0, 2.1, silM, sd * 4.2, 1.05, -8, sd < 0 ? Math.PI / 2 : -Math.PI / 2);
       const b = plane(W, 1.0, 2.1, silM, sd * 4.0, 1.05, -1.2, sd < 0 ? Math.PI / 2 : -Math.PI / 2);
-      a.visible = b.visible = false; M.fakeShadows[s] = [a, b];
+      a.visible = b.visible = false; a.userData.dyn = b.userData.dyn = true; M.fakeShadows[s] = [a, b];
     });
 
     // ================= МЕЛОЧИ ДЛЯ АТМОСФЕРЫ =================
@@ -645,6 +649,7 @@ const MIR = (() => {
     bin.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.42, 14, 1, true), binM)); bin.children[0].position.y = 0.21;
     for (let i = 0; i < 6; i++) sph(bin, 0.06 + Math.random() * 0.03, mat(0xd8d2c0, { roughness: 1 }), (Math.random() - 0.5) * 0.2, 0.3 + Math.random() * 0.12, (Math.random() - 0.5) * 0.2, 5);
     sph(W, 0.06, mat(0xd8d2c0, { roughness: 1 }), -1.85, 0.06, -1.5, 5); sph(W, 0.05, mat(0xd8d2c0, { roughness: 1 }), -2.5, 0.05, -1.3, 5);
+    REKVIZIT.add({ W, M, tm, plane, poster, drawing, wood, metal, env, tileBox, metalSet, letterM });
     // потолочные плиты — по настоящим размерам
     W.traverse(o => { if (o.isMesh && o.material === ceil && o.geometry.parameters && o.geometry.parameters.width) tileBox(o, 1.2, 1.2); });
     // тени: всё плотное отбрасывает и принимает
@@ -654,6 +659,8 @@ const MIR = (() => {
       if (o.userData.ch) return;
       o.castShadow = !thin; o.receiveShadow = !m.transparent && !m.isMeshBasicMaterial;
     });
+    M.lampCone.userData.dyn = true; M.glass.userData.dyn = true;
+    const st = REKVIZIT.bake(W); M.bakeStat = st;
     // камера сторожа
     M.eye = new THREE.PerspectiveCamera(72, 16 / 9, 0.03, 90);
     M.eye.position.set(0, 1.32, 1.4);
